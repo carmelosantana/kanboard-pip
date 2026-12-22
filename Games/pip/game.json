@@ -1,0 +1,37 @@
+{
+    "slug": "pip",
+    "title": "Pip",
+    "tagline": "A 1-bit pixel pet fueled by verified work.",
+    "version": "0.1.0",
+    "kind": "original",
+    "licence": "MIT",
+    "content_licence": "CC-BY-4.0",
+    "launch": {
+        "plugin": "Pip",
+        "controller": "PipController",
+        "action": "show"
+    },
+    "art": {
+        "cover": "cover.svg",
+        "hero": "hero.svg"
+    },
+    "players": {
+        "min": 1,
+        "max": 1
+    },
+    "modes": ["solo", "async"],
+    "scoring": {
+        "order": "high",
+        "unit": "day XP",
+        "max": 99,
+        "ruleset": "pet-1",
+        "modes": [
+            {
+                "id": "daily",
+                "label": "Best verified day"
+            }
+        ],
+        "shared": false
+    },
+    "files": []
+}

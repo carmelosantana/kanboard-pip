@@ -1,0 +1,1969 @@
+/*
+ * Pip: strict Beige Factory 1-bit styling. Paper and Ink are the only colours.
+ * Hard pixel borders and offset shadows, square corners, no gradients, no blur,
+ * no images, no web fonts. Pip never inverts: Paper stays Paper on a dark theme,
+ * and a Paper ring keeps every Ink edge legible there.
+ *
+ * Markup this file styles (text always goes in with textContent):
+ *
+ *   #pip-root.pip-root[data-pip-view="paper|ghost|collapsed|popout|document_pip|video_pip"]
+ *     section.pip-window.pip-window--paper|--popout      fixed, moved by left/top
+ *       header.pip-titlebar > .pip-titlebar-left, .pip-titlebar-right
+ *         .pip-title-name, .pip-badge--stage|--streak|--veil, button.pip-bosun-lantern
+ *       .pip-window-body                                  moves into Document PiP
+ *         .pip-habitat-wrap > canvas.pip-habitat-canvas   drawn by PipRenderer
+ *         .pip-wip-strip, .pip-bars > .pip-bar-row
+ *         .pip-speech-wrap > p.pip-speech, .pip-cta-bar > button.pip-cta-btn[data-pip-cta]
+ *         .pip-notice
+ *         nav.pip-toolbar > .pip-tool-btn[data-pip-tool="ghost|collapsed|popout|document_pip|video_pip|studio|pat"]
+ *     button.pip-collapsed-pill > canvas.pip-mini-icon, .pip-pill-streak, .pip-pill-lantern
+ *     .pip-detached-pill
+ *   .pip-ghost-layer                                      built and removed by PipGhost
+ *     .pip-ghost-markers > .pip-marker.pip-marker--sprout|crate|rope
+ *     button.pip-ghost-sprite > canvas.pip-ghost-canvas
+ *     .pip-ghost-pill                                     Ghost, Pat, Frame
+ *   button.pip-header-status                              Harbor header badge
+ *   section.pip-studio                                    Pip Studio page
+ *   body.pip-popout-body, body.pip-doc-pip-body           popout and Document PiP
+ *
+ * The same rules answer to the short names too: data-view on the root,
+ * .pip-controls > .pip-control[data-pip-action] icon buttons in the title bar,
+ * .pip-stage > .pip-canvas, .pip-bubble, .pip-nudge, .pip-cta, .pip-status,
+ * button.pip-badge > .pip-badge__icon + .pip-badge__streak, and .pip-popout.
+ */
+
+/* ------------------------------------------------------------------ tokens */
+
+#pip-root,
+.pip-root,
+.pip-ghost-layer,
+.pip-nudge,
+.pip-header-status,
+.pip-studio,
+.pip-popout,
+.pip-popout-body,
+.pip-doc-pip-body {
+  --pip-paper: #ECE6D8;
+  --pip-ink: #1B1A17;
+  --pip-font: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color: var(--pip-ink);
+  font-family: var(--pip-font);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-align: left;
+  -webkit-font-smoothing: none;
+  box-sizing: border-box;
+}
+
+#pip-root *,
+#pip-root *::before,
+#pip-root *::after,
+.pip-ghost-layer *,
+.pip-ghost-layer *::before,
+.pip-ghost-layer *::after,
+.pip-nudge *,
+.pip-header-status *,
+.pip-studio *,
+.pip-studio *::before,
+.pip-studio *::after,
+.pip-popout *,
+.pip-popout-body *,
+.pip-popout-body *::before,
+.pip-popout-body *::after,
+.pip-doc-pip-body *,
+.pip-doc-pip-body *::before,
+.pip-doc-pip-body *::after {
+  box-sizing: border-box;
+}
+
+#pip-root [hidden],
+.pip-ghost-layer [hidden],
+.pip-nudge[hidden],
+.pip-header-status[hidden],
+.pip-header-status [hidden],
+.pip-studio [hidden],
+.pip-popout [hidden],
+.pip-popout-body [hidden],
+.pip-doc-pip-body [hidden] {
+  display: none !important;
+}
+
+.pip-canvas,
+.pip-habitat-canvas,
+.pip-mini-icon,
+.pip-badge__icon,
+.pip-header-status-icon,
+.pip-header-status__icon,
+.pip-ghost-canvas,
+.pip-marker__canvas,
+.pip-thumb canvas {
+  display: block;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  forced-color-adjust: none;
+}
+
+/* ------------------------------------------------------- floating overlay */
+
+/* 950 clears the board, its sticky headers and Harbor's chrome. */
+#pip-root {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 950;
+  margin: 0;
+  padding: 0;
+}
+
+/* Kanboard's modal overlay sits at 100. Pip steps behind it while one is open. */
+body:has(#modal-overlay) #pip-root,
+body:has(#modal-overlay) .pip-ghost-layer {
+  z-index: 90;
+}
+
+.pip-window {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  left: var(--pip-x, auto);
+  top: var(--pip-y, auto);
+  display: flex;
+  flex-direction: column;
+  width: 324px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  box-shadow: 0 0 0 2px var(--pip-paper), 4px 4px 0 2px var(--pip-ink);
+}
+
+#pip-root[data-pip-placed] .pip-window {
+  right: auto;
+  bottom: auto;
+}
+
+.pip-window--dragging,
+.pip-window--dragging .pip-titlebar {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#pip-root[data-view="paper"] .pip-badge,
+#pip-root[data-view="ghost"] .pip-badge,
+#pip-root[data-view="ghost"] .pip-window,
+#pip-root[data-view="collapsed"] .pip-window,
+#pip-root[data-pip-view="paper"] .pip-collapsed-pill,
+#pip-root[data-pip-view="ghost"] .pip-collapsed-pill,
+#pip-root[data-pip-view="ghost"] .pip-window,
+#pip-root[data-pip-view="collapsed"] .pip-window {
+  display: none;
+}
+
+.pip-window-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--pip-paper);
+}
+
+/* ---------------------------------------------------------------- titlebar */
+
+.pip-titlebar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin: 0;
+  padding: 2px 4px 2px 8px;
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pip-titlebar[data-pip-dragging] {
+  cursor: grabbing;
+}
+
+.pip-titlebar-left,
+.pip-titlebar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pip-titlebar-left {
+  flex: 1 1 auto;
+}
+
+.pip-title-name,
+.pip-titlebar__name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pip-paper);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-titlebar__name {
+  flex: 1 1 auto;
+}
+
+/* Small tag chips: growth stage, streak, level, Veil. */
+.pip-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: 16px;
+  margin: 0;
+  padding: 0 4px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  color: var(--pip-ink);
+  font-family: var(--pip-font);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-badge--stage,
+.pip-badge--streak {
+  min-width: 20px;
+  justify-content: center;
+}
+
+.pip-badge--streak[data-pip-at-risk] {
+  border-bottom-style: dashed;
+}
+
+/* Veil is masked copy: an ink chip stitched with a dashed Paper edge. */
+.pip-badge--veil {
+  background: var(--pip-ink);
+  border: 2px dashed var(--pip-paper);
+  color: var(--pip-paper);
+}
+
+/* Bosun's lantern: an outline while the watch is quiet, a solid block when a review is overdue. */
+.pip-bosun-lantern {
+  position: relative;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  appearance: none;
+  background: var(--pip-ink);
+  border: 0;
+  border-radius: 0;
+  color: var(--pip-paper);
+  cursor: pointer;
+  font-size: 0;
+  line-height: 0;
+}
+
+.pip-bosun-lantern::before,
+.pip-pill-lantern::before,
+.pip-header-status-lantern::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  width: 8px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-top-width: 4px;
+}
+
+.pip-bosun-lantern--lit,
+.pip-bosun-lantern:hover {
+  background: var(--pip-paper);
+  color: var(--pip-ink);
+}
+
+.pip-bosun-lantern--lit::before {
+  background: currentColor;
+}
+
+.pip-controls {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+/* Title bar icon buttons. */
+.pip-control {
+  position: relative;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  appearance: none;
+  background: var(--pip-ink);
+  border: 0;
+  border-radius: 0;
+  color: var(--pip-paper);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0;
+  line-height: 0;
+}
+
+.pip-control:hover,
+.pip-control[aria-pressed="true"] {
+  background: var(--pip-paper);
+  color: var(--pip-ink);
+}
+
+.pip-control:active {
+  background: var(--pip-paper);
+  color: var(--pip-ink);
+  box-shadow: inset 0 0 0 2px var(--pip-ink);
+}
+
+.pip-control[disabled] {
+  cursor: default;
+  background: var(--pip-ink);
+  color: var(--pip-ink);
+  box-shadow: inset 0 0 0 2px var(--pip-paper);
+}
+
+/* ----------------------------------------------------------------- toolbar */
+
+/* One row of seven: a 1-bit icon over its name. */
+.pip-toolbar {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--pip-ink);
+}
+
+.pip-tool-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  margin: 0;
+  padding: 2px 8px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  color: var(--pip-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-toolbar .pip-tool-btn {
+  --pip-icon-x: calc(50% - 12px);
+  --pip-icon-y: 1px;
+  align-items: flex-end;
+  height: 40px;
+  padding: 0 0 4px;
+  border-width: 0 0 0 2px;
+  font-size: 8px;
+  letter-spacing: 0;
+}
+
+.pip-toolbar .pip-tool-btn:first-child {
+  border-left-width: 0;
+}
+
+.pip-tool-btn:hover,
+.pip-tool-btn[aria-pressed="true"],
+.pip-tool-btn--primary {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+  text-decoration: none;
+}
+
+.pip-tool-btn--primary:hover {
+  background: var(--pip-paper);
+  color: var(--pip-ink);
+}
+
+.pip-tool-btn:active {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+/* ------------------------------------------------------------------- icons */
+
+/*
+ * Each icon is two rectangles, repeated with hard shadows on a 2px grid inside
+ * a 24px box. --pip-icon-x and --pip-icon-y place that box in its button.
+ */
+.pip-control::before,
+.pip-control::after,
+.pip-toolbar .pip-tool-btn::before,
+.pip-toolbar .pip-tool-btn::after {
+  content: "";
+  position: absolute;
+  display: block;
+}
+
+/* Paper: a solid window with its title bar. */
+.pip-control[data-pip-action="paper"]::before,
+.pip-tool-btn[data-pip-tool="paper"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 6px);
+  top: calc(var(--pip-icon-y, 0px) + 7px);
+  width: 12px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-top-width: 4px;
+}
+
+/* Ghost: only the corners of a window are left. */
+.pip-control[data-pip-action="ghost"]::before,
+.pip-tool-btn[data-pip-tool="ghost"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 6px);
+  top: calc(var(--pip-icon-y, 0px) + 7px);
+  width: 4px;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 8px 0, 0 8px, 8px 8px;
+}
+
+.pip-control[data-pip-action="ghost"]::after,
+.pip-tool-btn[data-pip-tool="ghost"]::after {
+  left: calc(var(--pip-icon-x, 0px) + 6px);
+  top: calc(var(--pip-icon-y, 0px) + 7px);
+  width: 2px;
+  height: 4px;
+  background: currentColor;
+  box-shadow: 10px 0, 0 6px, 10px 6px;
+}
+
+/* Collapse: a dot dropping onto the shelf line. */
+.pip-control[data-pip-action="collapse"]::before,
+.pip-tool-btn[data-pip-tool="collapsed"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 6px);
+  top: calc(var(--pip-icon-y, 0px) + 16px);
+  width: 12px;
+  height: 2px;
+  background: currentColor;
+}
+
+.pip-control[data-pip-action="collapse"]::after,
+.pip-tool-btn[data-pip-tool="collapsed"]::after {
+  left: calc(var(--pip-icon-x, 0px) + 10px);
+  top: calc(var(--pip-icon-y, 0px) + 8px);
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+}
+
+/* Popout: a frame with a corner leaving it. */
+.pip-control[data-pip-action="popout"]::before,
+.pip-tool-btn[data-pip-tool="popout"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 5px);
+  top: calc(var(--pip-icon-y, 0px) + 9px);
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+}
+
+.pip-control[data-pip-action="popout"]::after,
+.pip-tool-btn[data-pip-tool="popout"]::after {
+  left: calc(var(--pip-icon-x, 0px) + 13px);
+  top: calc(var(--pip-icon-y, 0px) + 5px);
+  width: 6px;
+  height: 6px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}
+
+/* Doc PiP and Video PiP share a frame. */
+.pip-control[data-pip-action="doc-pip"]::before,
+.pip-control[data-pip-action="video-pip"]::before,
+.pip-tool-btn[data-pip-tool="document_pip"]::before,
+.pip-tool-btn[data-pip-tool="video_pip"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 4px);
+  top: calc(var(--pip-icon-y, 0px) + 6px);
+  width: 16px;
+  height: 12px;
+  border: 2px solid currentColor;
+}
+
+/* Doc PiP holds a small window. */
+.pip-control[data-pip-action="doc-pip"]::after,
+.pip-tool-btn[data-pip-tool="document_pip"]::after {
+  left: calc(var(--pip-icon-x, 0px) + 10px);
+  top: calc(var(--pip-icon-y, 0px) + 10px);
+  width: 6px;
+  height: 4px;
+  background: currentColor;
+}
+
+/* Video PiP holds a play mark. */
+.pip-control[data-pip-action="video-pip"]::after,
+.pip-tool-btn[data-pip-tool="video_pip"]::after {
+  left: calc(var(--pip-icon-x, 0px) + 10px);
+  top: calc(var(--pip-icon-y, 0px) + 9px);
+  width: 2px;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 0 2px, 0 4px, 2px 2px;
+}
+
+/* Studio: four tiles. */
+.pip-control[data-pip-action="studio"]::before,
+.pip-tool-btn[data-pip-tool="studio"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 6px);
+  top: calc(var(--pip-icon-y, 0px) + 6px);
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  box-shadow: 8px 0, 0 8px, 8px 8px;
+}
+
+/* Pat: a pixel heart. */
+.pip-tool-btn[data-pip-tool="pat"]::before {
+  left: calc(var(--pip-icon-x, 0px) + 8px);
+  top: calc(var(--pip-icon-y, 0px) + 8px);
+  width: 2px;
+  height: 2px;
+  background: currentColor;
+  box-shadow: 6px 0, -2px 2px, 0 2px, 2px 2px, 4px 2px, 6px 2px, 8px 2px, 0 4px, 2px 4px, 4px 4px, 6px 4px, 2px 6px, 4px 6px;
+}
+
+/* ------------------------------------------------------------ stage, status */
+
+.pip-stage,
+.pip-habitat-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  background: var(--pip-paper);
+  border-bottom: 2px solid var(--pip-ink);
+  line-height: 0;
+}
+
+.pip-canvas,
+.pip-habitat-canvas {
+  width: 100%;
+  height: auto;
+}
+
+.pip-habitat-wrap .pip-habitat-canvas {
+  cursor: pointer;
+}
+
+.pip-wip-strip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  overflow: hidden;
+  border-bottom: 2px solid var(--pip-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-wip-strip:empty,
+.pip-cta-bar:empty,
+.pip-bubble__actions:empty,
+.pip-nudge__actions:empty,
+.pip-header-status-streak:empty,
+.pip-studio-speech:empty,
+.pip-studio-trace-line:empty,
+.pip-rules-status:empty,
+.pip-sim-meta:empty {
+  display: none;
+}
+
+/* Mood, momentum and WIP pressure: solid ink in a hard frame. */
+.pip-bars {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.pip-bar-row {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pip-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-bar-track {
+  height: 10px;
+  overflow: hidden;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+}
+
+.pip-bar-fill {
+  width: 0;
+  height: 100%;
+  background: var(--pip-ink);
+}
+
+.pip-bar-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pip-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-top: 2px solid var(--pip-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pip-status__streak,
+.pip-status__level {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-status__streak[data-pip-at-risk] {
+  border-bottom: 2px dashed var(--pip-ink);
+}
+
+/* Segmented meter: <span class="pip-meter"><i data-on></i><i></i>...</span> */
+.pip-meter {
+  display: inline-flex;
+  gap: 2px;
+  vertical-align: middle;
+}
+
+.pip-meter > i {
+  display: block;
+  width: 6px;
+  height: 10px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+}
+
+.pip-meter > i[data-on] {
+  background: var(--pip-ink);
+}
+
+/* -------------------------------------------------- speech bubble and nudge */
+
+.pip-bubble,
+.pip-speech-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 4px 8px 12px;
+  padding: 6px 8px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  box-shadow: 2px 2px 0 var(--pip-ink);
+  color: var(--pip-ink);
+}
+
+/* The tail is a three-step ink stair, not a rotated square. */
+.pip-bubble::after,
+.pip-speech-wrap::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 100%;
+  width: 2px;
+  height: 2px;
+  margin-top: 2px;
+  background: var(--pip-ink);
+  box-shadow: 2px 0 var(--pip-ink), 4px 0 var(--pip-ink), 0 2px var(--pip-ink), 2px 2px var(--pip-ink), 0 4px var(--pip-ink);
+}
+
+.pip-speech,
+.pip-bubble__text,
+.pip-nudge__text {
+  margin: 0;
+  padding: 0;
+  color: var(--pip-ink);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pip-cta-bar,
+.pip-bubble__actions,
+.pip-nudge__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+  padding: 0;
+}
+
+.pip-nudge,
+.pip-notice,
+.pip-studio-notice {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 6px 8px 6px 16px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  color: var(--pip-ink);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.pip-nudge {
+  box-shadow: 0 0 0 2px var(--pip-paper), 4px 4px 0 2px var(--pip-ink);
+}
+
+.pip-notice {
+  flex: 0 0 auto;
+  margin: 0 8px 8px;
+}
+
+.pip-studio-notice {
+  margin: 0 0 12px;
+}
+
+.pip-window .pip-nudge {
+  border-width: 2px 0 0;
+  box-shadow: none;
+}
+
+.pip-nudge::before,
+.pip-notice::before,
+.pip-studio-notice::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  background: var(--pip-ink);
+}
+
+.pip-notice a,
+.pip-studio-notice a {
+  color: var(--pip-ink);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* Calls to action, and every plain button on the Studio page. */
+.pip-cta,
+.pip-cta-btn,
+.pip-btn,
+.pip-studio .btn.pip-btn,
+.pip-ns-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 24px;
+  margin: 0;
+  padding: 2px 8px;
+  appearance: none;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 var(--pip-ink);
+  color: var(--pip-ink);
+  cursor: pointer;
+  font-family: var(--pip-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-cta:hover,
+.pip-cta-btn:hover,
+.pip-btn:hover,
+.pip-studio .btn.pip-btn:hover,
+.pip-ns-tab:hover {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+  text-decoration: none;
+}
+
+.pip-cta:active,
+.pip-cta-btn:active,
+.pip-btn:active,
+.pip-studio .btn.pip-btn:active,
+.pip-ns-tab:active {
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+
+.pip-btn[disabled],
+.pip-studio .btn.pip-btn[disabled],
+.pip-cta-btn[disabled],
+.pip-cta[disabled] {
+  background: var(--pip-paper);
+  border-style: dashed;
+  box-shadow: none;
+  color: var(--pip-ink);
+  cursor: default;
+  transform: none;
+}
+
+/* The choices that lead somewhere are filled. */
+[data-pip-cta="open"],
+[data-pip-cta="open_oldest"],
+[data-pip-cta="open_task"],
+[data-pip-cta="bosun-inbox"],
+[data-pip-cta="open_bosun_inbox"],
+[data-pip-cta="review_finding"],
+.pip-studio .btn.btn-blue.pip-btn,
+.pip-ns-tab.is-active,
+.pip-ns-tab[aria-selected="true"] {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+}
+
+[data-pip-cta="open"]:hover,
+[data-pip-cta="open_oldest"]:hover,
+[data-pip-cta="open_task"]:hover,
+[data-pip-cta="bosun-inbox"]:hover,
+[data-pip-cta="open_bosun_inbox"]:hover,
+[data-pip-cta="review_finding"]:hover,
+.pip-studio .btn.btn-blue.pip-btn:hover {
+  background: var(--pip-paper);
+  color: var(--pip-ink);
+}
+
+/* Bosun's choices carry the lantern. */
+[data-pip-cta="bosun-inbox"]::before,
+[data-pip-cta="open_bosun_inbox"]::before,
+[data-pip-cta="review_finding"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 8px;
+  border: 2px solid currentColor;
+  border-top-width: 4px;
+}
+
+/* Lists (WIP, blockers, check-ins, inbox) carry three lines. */
+[data-pip-cta="view_wip"]::before,
+[data-pip-cta="view_blockers"]::before,
+[data-pip-cta="view_checkins"]::before,
+[data-pip-cta="view_inbox"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 2px;
+  margin: 4px 0;
+  background: currentColor;
+  box-shadow: 0 -4px, 0 4px;
+}
+
+/* Split is a card cut in two. */
+[data-pip-cta="split"],
+[data-pip-cta="suggest_split"],
+[data-pip-cta="split_task"] {
+  border-style: dashed;
+}
+
+/* Snooze and Dismiss are the quiet ones: flat, no shadow. */
+[data-pip-cta="snooze"],
+[data-pip-cta="dismiss"] {
+  box-shadow: none;
+}
+
+/* Praise wears a pixel heart. */
+[data-pip-cta="praise"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 2px;
+  height: 2px;
+  margin: 0 8px 6px 2px;
+  background: currentColor;
+  box-shadow: 4px 0, -2px 2px, 0 2px, 2px 2px, 4px 2px, 6px 2px, 0 4px, 2px 4px, 4px 4px, 2px 6px;
+}
+
+/* Feed sets down a bowl. */
+[data-pip-cta="feed"]::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 10px;
+  height: 6px;
+  border: 2px solid currentColor;
+  border-top-width: 0;
+}
+
+.pip-btn--sm,
+.pip-studio .btn.pip-btn--sm,
+.pip-ns-tab {
+  min-height: 22px;
+  padding: 1px 6px;
+  font-size: 10px;
+}
+
+.pip-btn--xs {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 4px;
+  box-shadow: none;
+  font-size: 10px;
+}
+
+/* --------------------------------------------------------- collapsed badge */
+
+.pip-collapsed-pill,
+button.pip-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 28px;
+  min-height: 28px;
+  margin: 0;
+  padding: 4px 8px 4px 4px;
+  appearance: none;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  box-shadow: 0 0 0 2px var(--pip-paper), 3px 3px 0 2px var(--pip-ink);
+  color: var(--pip-ink);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+.pip-collapsed-pill:active,
+button.pip-badge:active {
+  box-shadow: 0 0 0 2px var(--pip-paper);
+  transform: translate(2px, 2px);
+}
+
+.pip-mini-icon,
+.pip-badge__icon,
+.pip-header-status-icon,
+.pip-header-status__icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.pip-pill-streak,
+.pip-badge__streak,
+.pip-header-status-streak {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.pip-pill-streak[data-pip-at-risk],
+.pip-badge__streak[data-pip-at-risk] {
+  border-bottom: 2px dashed var(--pip-ink);
+}
+
+.pip-pill-lantern,
+.pip-header-status-lantern {
+  position: relative;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 12px;
+}
+
+.pip-pill-lantern::before,
+.pip-header-status-lantern::before {
+  left: 0;
+  top: 0;
+  background: currentColor;
+}
+
+/* A waiting nudge or an overdue review shows as one ink pip on the corner. */
+.pip-collapsed-pill[data-pip-tier="nudge"]::after,
+button.pip-badge[data-pip-tier="nudge"]::after,
+.pip-header-status[data-pip-tier="nudge"]::after,
+.pip-header-status--alert::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 6px;
+  height: 6px;
+  background: var(--pip-ink);
+  border: 2px solid var(--pip-paper);
+  box-sizing: content-box;
+}
+
+/* Shown in the tab while the body lives in a Document PiP window. */
+.pip-detached-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 8px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  box-shadow: 0 0 0 2px var(--pip-paper), 3px 3px 0 2px var(--pip-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- Ghost mode */
+
+/* No window at all: the root becomes a clear sheet that lets every click through. */
+#pip-root[data-pip-view="ghost"] {
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+#pip-root[data-view="ghost"] {
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.pip-ghost-layer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 950;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+}
+
+.pip-ghost-markers {
+  pointer-events: none;
+}
+
+/* Markers are placed by transform over the card's top edge. They never take input. */
+.pip-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.pip-marker--sprout {
+  z-index: 2;
+}
+
+.pip-marker--crate {
+  z-index: 1;
+}
+
+/* A rope hangs over the edge it is tied to. */
+.pip-marker--rope {
+  margin-top: 6px;
+}
+
+/* The one hit target: the sprite itself. */
+.pip-ghost-sprite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: block;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: grab;
+  line-height: 0;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pip-ghost-sprite[data-pip-held] {
+  cursor: grabbing;
+}
+
+.pip-ghost-canvas {
+  pointer-events: none;
+}
+
+.pip-ghost-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: inline-flex;
+  align-items: stretch;
+  height: 18px;
+  translate: -50% -100%;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  box-shadow: 0 0 0 2px var(--pip-paper);
+  color: var(--pip-ink);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 14px;
+  pointer-events: auto;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-ghost-pill[data-pip-below] {
+  translate: -50% 0;
+}
+
+.pip-ghost-sprite[data-pip-held] ~ .pip-ghost-pill {
+  visibility: hidden;
+}
+
+.pip-ghost-pill__label {
+  padding: 0 5px;
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+}
+
+.pip-ghost-pill__button {
+  position: relative;
+  margin: 0;
+  padding: 0 6px;
+  appearance: none;
+  background: var(--pip-paper);
+  border: 0;
+  border-left: 2px solid var(--pip-ink);
+  border-radius: 0;
+  color: var(--pip-ink);
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-transform: inherit;
+}
+
+.pip-ghost-pill__label + .pip-ghost-pill__button {
+  border-left: 0;
+}
+
+/* The pill is tiny. Its buttons still offer a 24px tall target. */
+.pip-ghost-pill__button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -5px;
+  bottom: -5px;
+}
+
+.pip-ghost-pill__button:hover {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+}
+
+/* Without PipGhost the overlay parks a still sprite in the corner. */
+.pip-ghost-fallback {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.pip-ghost-fallback .pip-ghost-canvas {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pip-ghost-exit {
+  box-shadow: 0 0 0 2px var(--pip-paper);
+}
+
+/* In Ghost view a bubble floats beside the sprite. It takes input only when it offers a choice. */
+#pip-root[data-view="ghost"] .pip-bubble,
+#pip-root[data-pip-view="ghost"] .pip-bubble,
+.pip-ghost-layer .pip-bubble {
+  position: absolute;
+  left: var(--pip-bubble-x, 16px);
+  top: var(--pip-bubble-y, 16px);
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--pip-paper), 4px 4px 0 2px var(--pip-ink);
+  pointer-events: none;
+}
+
+#pip-root[data-view="ghost"] .pip-bubble[data-pip-active],
+#pip-root[data-pip-view="ghost"] .pip-bubble[data-pip-active],
+.pip-ghost-layer .pip-bubble[data-pip-active] {
+  pointer-events: auto;
+}
+
+#pip-root[data-view="ghost"] .pip-bubble::after,
+#pip-root[data-pip-view="ghost"] .pip-bubble::after,
+.pip-ghost-layer .pip-bubble::after {
+  display: none;
+}
+
+/* ------------------------------------------------------ Harbor header badge */
+
+.pip-header-status {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin: 0 4px;
+  padding: 0 4px 0 2px;
+  appearance: none;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  box-shadow: 0 0 0 2px var(--pip-paper);
+  color: var(--pip-ink);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-decoration: none;
+  text-transform: uppercase;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.pip-header-status:hover {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+  text-decoration: none;
+}
+
+.pip-header-status__label {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pip-dropdown-item {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------- Pip Studio */
+
+.pip-studio {
+  display: block;
+  max-width: 1200px;
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  box-shadow: 4px 4px 0 var(--pip-ink);
+}
+
+.pip-studio-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0 0 10px;
+  border-bottom: 2px solid var(--pip-ink);
+}
+
+.pip-studio-title,
+.pip-studio-actions,
+.pip-studio-care,
+.pip-sim-events,
+.pip-sim-add-row,
+.pip-inspector-filters,
+.pip-namespace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pip-studio-title {
+  gap: 8px;
+}
+
+.pip-studio h1,
+.pip-studio__title {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--pip-ink);
+  font-family: var(--pip-font);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.pip-studio-care {
+  margin: 8px 0 0;
+}
+
+.pip-character-picker,
+.pip-sim-toolbar label,
+.pip-inspector-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--pip-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pip-studio select,
+.pip-studio textarea,
+.pip-studio input[type="text"],
+.pip-studio input[type="search"],
+.pip-studio input[type="number"] {
+  width: auto;
+  max-width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 1px 6px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--pip-ink);
+  font-family: var(--pip-font);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.pip-studio input[type="range"],
+.pip-studio input[type="checkbox"],
+.pip-studio input[type="radio"] {
+  accent-color: var(--pip-ink);
+}
+
+.pip-studio-grid,
+.pip-sim-tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.pip-sim-tables {
+  margin: 0;
+}
+
+/* A card: a hard frame with an ink title strip. */
+.pip-card {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+}
+
+.pip-studio-collapsible {
+  margin: 0 0 12px;
+}
+
+.pip-card > h2,
+.pip-card > summary,
+.pip-studio__heading {
+  margin: -10px -10px 10px;
+  padding: 3px 8px;
+  background: var(--pip-ink);
+  border: 0;
+  color: var(--pip-paper);
+  font-family: var(--pip-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.pip-card > summary {
+  cursor: pointer;
+}
+
+.pip-card:not([open]) > summary {
+  margin-bottom: -10px;
+}
+
+.pip-card > summary h2 {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.pip-studio h3 {
+  margin: 0 0 4px;
+  padding: 0;
+  color: var(--pip-ink);
+  font-family: var(--pip-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pip-studio-stage,
+.pip-studio__stage,
+.pip-sim-preview .pip-habitat-canvas {
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  line-height: 0;
+}
+
+.pip-studio-speech {
+  margin: 10px 2px 4px 0;
+  padding: 6px 8px;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  box-shadow: 2px 2px 0 var(--pip-ink);
+  color: var(--pip-ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The plain-English readout of the last decision. Text only. */
+.pip-studio-trace-line,
+.pip-studio__trace {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border: 2px dashed var(--pip-ink);
+  color: var(--pip-ink);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.pip-metrics-grid,
+.pip-studio__stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pip-metrics-grid dt,
+.pip-studio__stats dt {
+  margin: 0;
+  padding: 0;
+  color: var(--pip-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pip-metrics-grid dd,
+.pip-studio__stats dd {
+  margin: 0;
+  padding: 0;
+  text-align: right;
+}
+
+.pip-table-wrap {
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  border: 2px solid var(--pip-ink);
+}
+
+.pip-table {
+  width: 100%;
+  margin: 0;
+  background: var(--pip-paper);
+  border: 0;
+  border-collapse: collapse;
+  color: var(--pip-ink);
+  font-size: 11px;
+}
+
+.pip-table th {
+  position: sticky;
+  top: 0;
+  padding: 3px 6px;
+  background: var(--pip-ink);
+  border: 0;
+  color: var(--pip-paper);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pip-table td {
+  padding: 2px 6px;
+  background: var(--pip-paper);
+  border: 0;
+  border-top: 1px solid var(--pip-ink);
+  color: var(--pip-ink);
+  vertical-align: top;
+}
+
+/* The mode or action the engine picked. */
+.pip-row-chosen td {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+  font-weight: 700;
+}
+
+/* A fact that differs from its default wears an ink tab. */
+.pip-param-changed td:first-child {
+  padding-left: 12px;
+  box-shadow: inset 6px 0 0 var(--pip-ink);
+  font-weight: 700;
+}
+
+/* One-bit has no grey: quiet text is only smaller. */
+.pip-muted {
+  margin: 0;
+  color: var(--pip-ink);
+  font-size: 11px;
+}
+
+.pip-mono {
+  font-family: var(--pip-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.pip-simulator,
+.pip-inspector,
+.pip-inspector-controls,
+.pip-rules-editor,
+.pip-sim-overrides,
+.pip-sim-sliders {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pip-sim-sliders {
+  gap: 4px;
+}
+
+.pip-sim-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pip-sim-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+.pip-sim-preview {
+  min-width: 0;
+}
+
+.pip-sim-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+
+.pip-sim-slider-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(80px, 1fr) 64px auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.pip-sim-slider-row label {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pip-sim-val {
+  text-align: right;
+}
+
+.pip-code-editor,
+.pip-studio textarea.pip-code-editor {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  padding: 8px;
+  resize: vertical;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.pip-rules-status {
+  padding: 4px 8px;
+  border: 2px solid var(--pip-ink);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.pip-rules-status--ok {
+  border-style: dashed;
+}
+
+.pip-rules-status--err {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+  font-weight: 700;
+}
+
+.pip-studio__panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pip-studio__gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A pose or character tile. */
+.pip-thumb {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 2px 4px;
+  appearance: none;
+  background: var(--pip-paper);
+  border: 2px solid var(--pip-ink);
+  border-radius: 0;
+  color: var(--pip-ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pip-thumb:hover,
+.pip-thumb[aria-pressed="true"] {
+  box-shadow: 2px 2px 0 var(--pip-ink);
+  transform: translate(-2px, -2px);
+}
+
+.pip-thumb[aria-pressed="true"] {
+  padding: 4px 0 2px;
+  border-width: 4px;
+}
+
+/* ------------------------------------------- popout window and Document PiP */
+
+.pip-popout,
+.pip-popout-body,
+.pip-doc-pip-body {
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  background: var(--pip-paper);
+}
+
+.pip-popout,
+.pip-popout-shell,
+.pip-doc-pip-host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+/* In its own window Pip fills the page: no float, no shadow, no drag. */
+#pip-root.pip-root--popout {
+  position: static;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.pip-window--popout {
+  position: static;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.pip-window--popout .pip-titlebar,
+.pip-popout .pip-titlebar {
+  cursor: default;
+}
+
+.pip-window--popout .pip-window-body,
+.pip-doc-pip-host .pip-window-body {
+  flex: 1 1 auto;
+}
+
+.pip-popout__stage {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 8px;
+  line-height: 0;
+}
+
+/* Whole multiples of the 320 px frame keep every pixel square. */
+.pip-popout__stage .pip-canvas {
+  width: 320px;
+  max-width: 100%;
+}
+
+@media (min-width: 656px) and (min-height: 470px) {
+  .pip-popout__stage .pip-canvas {
+    width: 640px;
+  }
+}
+
+/* The video element and its source canvas only feed Picture-in-Picture. They are never shown in the page. */
+.pip-video,
+.pip-video-pip-el,
+.pip-video-pip-canvas {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* -------------------------------------------------------------------- focus */
+
+/* A Paper ring, an Ink ring, a Paper ring: visible on a light page and a dark one. */
+.pip-control:focus-visible,
+.pip-tool-btn:focus-visible,
+.pip-bosun-lantern:focus-visible,
+.pip-cta:focus-visible,
+.pip-cta-btn:focus-visible,
+.pip-btn:focus-visible,
+.pip-ns-tab:focus-visible,
+.pip-collapsed-pill:focus-visible,
+.pip-badge:focus-visible,
+.pip-thumb:focus-visible,
+.pip-header-status:focus-visible,
+.pip-ghost-sprite:focus-visible,
+.pip-ghost-pill__button:focus-visible,
+.pip-titlebar:focus-visible,
+.pip-habitat-canvas:focus-visible,
+.pip-card > summary:focus-visible,
+#pip-root a:focus-visible,
+#pip-root button:focus-visible,
+.pip-studio a:focus-visible,
+.pip-studio button:focus-visible,
+.pip-studio select:focus-visible,
+.pip-studio input:focus-visible,
+.pip-studio textarea:focus-visible,
+.pip-popout-body a:focus-visible,
+.pip-popout-body button:focus-visible,
+.pip-doc-pip-body a:focus-visible,
+.pip-doc-pip-body button:focus-visible {
+  outline: 2px solid var(--pip-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--pip-paper);
+  z-index: 5;
+}
+
+/* On ink the rings trade places. */
+.pip-titlebar .pip-control:focus-visible,
+.pip-titlebar .pip-bosun-lantern:focus-visible,
+.pip-card > summary:focus-visible {
+  outline-color: var(--pip-paper);
+  box-shadow: 0 0 0 6px var(--pip-ink);
+}
+
+/* Inside the toolbar the ring is drawn inward so no neighbour hides it. */
+.pip-toolbar .pip-tool-btn:focus-visible {
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 2px var(--pip-paper);
+}
+
+/* ------------------------------------------------------------------- motion */
+
+/* The only CSS motion Pip has: a stepped blink on a fresh nudge. */
+@keyframes pip-blink {
+  0% { visibility: visible; }
+  50% { visibility: hidden; }
+  100% { visibility: visible; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pip-collapsed-pill[data-pip-tier="nudge"][data-pip-fresh]::after,
+  button.pip-badge[data-pip-tier="nudge"][data-pip-fresh]::after,
+  .pip-header-status[data-pip-tier="nudge"][data-pip-fresh]::after,
+  .pip-nudge[data-pip-fresh]::before {
+    animation: pip-blink 1s steps(1, end) 4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pip-root,
+  #pip-root *,
+  #pip-root *::before,
+  #pip-root *::after,
+  .pip-ghost-layer,
+  .pip-ghost-layer *,
+  .pip-ghost-layer *::before,
+  .pip-ghost-layer *::after,
+  .pip-nudge,
+  .pip-nudge *,
+  .pip-nudge::before,
+  .pip-header-status,
+  .pip-header-status *,
+  .pip-header-status::after,
+  .pip-studio,
+  .pip-studio *,
+  .pip-popout,
+  .pip-popout *,
+  .pip-popout-body *,
+  .pip-doc-pip-body * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .pip-cta:active,
+  .pip-cta-btn:active,
+  .pip-btn:active,
+  .pip-studio .btn.pip-btn:active,
+  .pip-ns-tab:active,
+  .pip-collapsed-pill:active,
+  button.pip-badge:active,
+  .pip-thumb:hover,
+  .pip-thumb[aria-pressed="true"] {
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------ small screens */
+
+@media (max-width: 720px) {
+  .pip-studio {
+    padding: 8px;
+  }
+
+  .pip-sim-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  #pip-root,
+  .pip-window {
+    right: 8px;
+    bottom: 8px;
+  }
+}
+
+@media print {
+  #pip-root,
+  .pip-ghost-layer,
+  .pip-nudge,
+  .pip-header-status {
+    display: none !important;
+  }
+}

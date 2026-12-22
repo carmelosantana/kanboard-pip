@@ -1,0 +1,27 @@
+{
+    "plugin": "Pip",
+    "version": "0.1.0",
+    "tools": [
+        {
+            "name": "pip_status",
+            "title": "Pip status",
+            "description": "Read the authenticated user's (or agent owner's) Pip virtual pet status: growth stage, level, lifetime XP, active and tidy streaks, mood, safe_copy privacy flag, and daily verified counters. Never returns task titles or other users' pets.",
+            "profiles": ["full"],
+            "annotations": {"readOnlyHint": true},
+            "actions": [
+                {"name": "read", "procedure": "petStatus", "params": {"required": [], "optional": []}, "errors": ["unauthorized"]}
+            ]
+        },
+        {
+            "name": "pip_interact",
+            "title": "Keep Pip company",
+            "description": "Send one closed-enum gesture to keep Pip busy (pat, play, bring_parcel, or tuck_in). Rate-limited to 6/hour and 24/day per caller. Never accepts free text and never awards XP or human bond.",
+            "profiles": ["full"],
+            "annotations": {"readOnlyHint": false},
+            "actions": [
+                {"name": "send", "procedure": "petInteract", "params": {"required": ["action"], "optional": []}, "errors": ["unknown_action", "unauthorized", "rate_limited"]}
+            ]
+        }
+    ],
+    "errors": {}
+}
