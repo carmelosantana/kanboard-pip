@@ -1944,6 +1944,17 @@ button.pip-badge[data-pip-tier="nudge"]::after,
 @media (max-width: 720px) {
   .pip-studio {
     padding: 8px;
+    overflow-x: hidden;
+  }
+
+  .pip-studio select,
+  .pip-studio input,
+  .pip-sim-controls,
+  .pip-sim-controls label,
+  .pip-sim-events {
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
   }
 
   .pip-sim-layout {

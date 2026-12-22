@@ -80,8 +80,14 @@ class PipController extends BaseController
                 'rules_override' => $store->getRuleOverride($userId),
                 'studio_config' => $this->config($userId, 'studio') + ['initial_state' => $this->initialState($state)],
             ];
-            $html = isset($this->helper->layout) && method_exists($this->helper->layout, 'app')
-                ? $this->helper->layout->app('Pip:studio/show', $context)
+            $layout = null;
+            try {
+                $layout = $this->helper->layout;
+            } catch (Throwable) {
+                $layout = null;
+            }
+            $html = (is_object($layout) && method_exists($layout, 'app'))
+                ? $layout->app('Pip:studio/show', $context)
                 : $this->template->render('Pip:studio/show', $context);
             $this->response->html($html);
         } catch (Throwable $error) {

@@ -15,7 +15,6 @@
         { "plugin": "Veil", "min_version": "1.0.0", "reason": "masks task titles and hides private projects during screen sharing" },
         { "plugin": "Switchboard", "min_version": "1.4.1", "reason": "adds Ctrl/Cmd+K commands to summon, toggle Ghost mode, pop out, or praise Pip" },
         { "plugin": "Agents", "min_version": "0.12.0", "reason": "drives global WIP pressure, agent provenance, and 10 WIP-flag helper drone poses" },
-        { "plugin": "Bosun", "min_version": "0.1.0", "reason": "lets Pip wear the Bosun cap and surface private overdue review findings" },
         { "plugin": "Presence", "min_version": "1.4.0", "reason": "shows active agents as visiting helper bots that keep Pip company" },
         { "plugin": "AgentChat", "min_version": "0.7.0", "reason": "animates helper bots carrying mail and links Bosun reviews to the private Inbox" },
         { "plugin": "DependencyPlugin", "min_version": "1.2.0", "reason": "renders blocked tasks and chains as obstacles in the habitat and Ghost mode" },

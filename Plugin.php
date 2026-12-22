@@ -124,6 +124,11 @@ final class Plugin extends Base
                 if (!isset($container['userSession']) || !$container['userSession']->isLogged()) {
                     return [];
                 }
+                if (isset($container['router'])
+                    && strcasecmp((string) $container['router']->getPlugin(), 'Pip') === 0
+                    && strcasecmp((string) $container['router']->getController(), 'PipController') === 0) {
+                    return ['pip_hidden' => true, 'pip_config_json' => '{}'];
+                }
                 $ctrl = new PipController($container);
                 $userId = (int) $container['userSession']->getId();
                 return [
