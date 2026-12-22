@@ -1,0 +1,30 @@
+{
+    "name": "Pip",
+    "description": "A monochromatic 1-bit virtual pet fueled by verified Kanboard work, with a declarative decision engine, Ghost card-walking, Picture-in-Picture display, and LanParty support.",
+    "version": "0.1.0",
+    "author": "Carmelo Santana",
+    "license": "MIT",
+    "homepage": "https://github.com/carmelosantana/kanboard-pip",
+    "kanboard_version": ">=1.2.47",
+    "php_version": ">=8.4",
+    "requires": [],
+    "recommends": [
+        { "plugin": "LanParty", "min_version": "0.4.0", "reason": "registers Pip as a launch-out game and mirrors verified daily bests" },
+        { "plugin": "Harbor", "min_version": "2.9.0", "reason": "adds Pip Studio to the app launcher and a mood indicator to the header" },
+        { "plugin": "Foreman", "min_version": "1.2.0", "reason": "runs daily UTC settlement, streak rollover, and LanParty score mirroring" },
+        { "plugin": "Veil", "min_version": "1.0.0", "reason": "masks task titles and hides private projects during screen sharing" },
+        { "plugin": "Switchboard", "min_version": "1.4.1", "reason": "adds Ctrl/Cmd+K commands to summon, toggle Ghost mode, pop out, or praise Pip" },
+        { "plugin": "Agents", "min_version": "0.12.0", "reason": "drives global WIP pressure, agent provenance, and 10 WIP-flag helper drone poses" },
+        { "plugin": "Bosun", "min_version": "0.1.0", "reason": "lets Pip wear the Bosun cap and surface private overdue review findings" },
+        { "plugin": "Presence", "min_version": "1.4.0", "reason": "shows active agents as visiting helper bots that keep Pip company" },
+        { "plugin": "AgentChat", "min_version": "0.7.0", "reason": "animates helper bots carrying mail and links Bosun reviews to the private Inbox" },
+        { "plugin": "DependencyPlugin", "min_version": "1.2.0", "reason": "renders blocked tasks and chains as obstacles in the habitat and Ghost mode" },
+        { "plugin": "TimeBlock", "min_version": "1.2.0", "reason": "puts headphones on Pip and suppresses nudges during active focus blocks" },
+        { "plugin": "Cadence", "min_version": "0.2.0", "reason": "reflects daily routine check-ins in Pip's mood" },
+        { "plugin": "Windowsill", "min_version": "0.4.0", "reason": "mirrors local weather through Pip's workshop window" },
+        { "plugin": "Purser", "min_version": "1.1.0", "reason": "supplies admin-only AI load and budget indicators" },
+        { "plugin": "McpServer", "min_version": "0.7.1", "reason": "exposes read-only pet_status and rate-limited enum pet_interact tools for agents" },
+        { "plugin": "Plumb", "min_version": "1.0.1", "reason": "records scrubbed security audit events for rule overrides and anomalies" },
+        { "plugin": "AiConnector", "min_version": "1.11.0", "reason": "optionally rewrites post-decision flavor lines (never controls state or XP)" }
+    ]
+}

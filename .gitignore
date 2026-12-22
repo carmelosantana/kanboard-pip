@@ -1,0 +1,4 @@
+.phpunit.result.cache
+/vendor/
+*.log
+.DS_Store
