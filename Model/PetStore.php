@@ -66,6 +66,37 @@ final class PetStore extends Base
         }
     }
 
+    public function findProfile(int $userId): array
+    {
+        $sql = 'SELECT * FROM pip_profiles WHERE user_id = ?';
+        $profile = $this->query($sql, [$userId])->fetch(PDO::FETCH_ASSOC);
+        if (is_array($profile)) {
+            return $profile;
+        }
+        return [
+            'user_id' => $userId,
+            'character_id' => 'pip',
+            'brain_json' => '{}',
+            'revision' => 0,
+            'baseline_millionths' => 0,
+            'lifetime_xp' => 0,
+            'level' => 1,
+            'momentum' => 50.0,
+            'streak_days' => 0,
+            'tidy_streak' => 0,
+            'best_streak' => 0,
+            'work_days_mask' => 62,
+            'streak_cue_json' => '{}',
+            'verified_ships' => 0,
+            'positive_days' => 0,
+            'independent_ships' => 0,
+            'tidy_days' => 0,
+            'settings_json' => '{}',
+            'last_settled_day' => '',
+            'updated_at' => 0,
+        ];
+    }
+
     public function getOrCreateProfile(int $userId): array
     {
         $sql = 'SELECT * FROM pip_profiles WHERE user_id = ?';
@@ -218,9 +249,10 @@ final class PetStore extends Base
         return $value === null ? null : (int) $value;
     }
 
-    /** Serialize day advancement before reading the revision and cursor. */
+    /** Serialize day advancement or rate-limit checks before reading/writing owner state. */
     public function lockProfile(int $userId): array
     {
+        $this->getOrCreateProfile($userId);
         $this->query('UPDATE pip_profiles SET revision = revision WHERE user_id = ?', [$userId]);
         return $this->getOrCreateProfile($userId);
     }

@@ -59,7 +59,7 @@ class PipController extends BaseController
         try {
             $store = $this->container['pipStore'];
             $state = $this->advance($userId, ['project_id' => $this->projectId()], false);
-            $profile = $store->getOrCreateProfile($userId);
+            $profile = method_exists($store, 'findProfile') ? $store->findProfile($userId) : $store->getOrCreateProfile($userId);
             $bosun = $this->scopedBosunSummary($userId, time());
             if ($bosun['enabled'] && !$state['safe_copy']) {
                 $bosun['inbox_url'] = str_replace('&amp;', '&', $this->helper->url->href('InboxController', 'index', ['plugin' => 'AgentChat']));
@@ -304,6 +304,8 @@ class PipController extends BaseController
         $href = fn (string $action): string => str_replace('&amp;', '&',
             $this->helper->url->href('PipController', $action, ['plugin' => 'Pip']));
         $settings = $this->settings($userId);
+        $store = $this->container['pipStore'];
+        $profile = method_exists($store, 'findProfile') ? $store->findProfile($userId) : $store->getOrCreateProfile($userId);
         return [
             'user_id' => $userId,
             'project_id' => $this->projectId(),
@@ -311,7 +313,7 @@ class PipController extends BaseController
             'surface' => $surface ?? $settings['view'],
             'is_popout' => $surface === 'popout',
             'hidden' => $settings['hidden'],
-            'character' => $this->container['pipStore']->getOrCreateProfile($userId)['character_id'],
+            'character' => $profile['character_id'],
             'channel' => 'pip:bus',
             'asset_base' => $base,
             'endpoints' => [
@@ -330,7 +332,9 @@ class PipController extends BaseController
     public function settings(int $userId): array
     {
         try {
-            return self::settingsOf($this->container['pipStore']->getOrCreateProfile($userId));
+            $store = $this->container['pipStore'];
+            $profile = method_exists($store, 'findProfile') ? $store->findProfile($userId) : $store->getOrCreateProfile($userId);
+            return self::settingsOf($profile);
         } catch (Throwable) {
             return self::SETTINGS;
         }
@@ -557,7 +561,9 @@ class PipController extends BaseController
     private function advance(int $userId, array $change = [], bool $persist = true): array
     {
         $store = $this->container['pipStore'];
-        $profile = $store->getOrCreateProfile($userId);
+        $profile = (!$persist && method_exists($store, 'findProfile'))
+            ? $store->findProfile($userId)
+            : $store->getOrCreateProfile($userId);
         $brain = self::decodeBrain((string) $profile['brain_json']);
         $settings = $change['settings'] ?? self::settingsOf($profile);
         $now = time();
@@ -934,8 +940,33 @@ class PipController extends BaseController
 
     private function ownsFinding(object $bosun, int $userId, int $finding): bool
     {
+        $hiddenProjectIds = [];
+        $veilActive = false;
+        $eco = $this->container['pipEcosystem'] ?? null;
+        if (is_object($eco) && method_exists($eco, 'veilStatus')) {
+            try {
+                $veil = $eco->veilStatus($userId);
+                if (($veil['active'] ?? null) === null) {
+                    // Fail closed when Veil privacy status cannot be determined.
+                    return false;
+                }
+                $veilActive = (bool) $veil['active'];
+                $hiddenProjectIds = array_map('intval', (array) ($veil['hidden_project_ids'] ?? []));
+            } catch (Throwable) {
+                return false;
+            }
+        }
         try {
             foreach (($bosun->inbox($userId) ?: [])['watches'] ?? [] as $watch) {
+                if (!is_array($watch) || !empty($watch['paused'])) {
+                    continue;
+                }
+                if ($veilActive && $hiddenProjectIds !== []) {
+                    $watchPid = (int) ($watch['project_id'] ?? 0);
+                    if ($watchPid <= 0 || in_array($watchPid, $hiddenProjectIds, true)) {
+                        continue;
+                    }
+                }
                 foreach ($watch['items'] ?? [] as $item) {
                     if ((int) ($item['id'] ?? 0) === $finding) {
                         return true;

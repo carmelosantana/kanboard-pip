@@ -541,12 +541,11 @@ final class ControllerTest extends Base
 
     public function testGetStateIsReadOnlyAndPostStateRequiresCsrf(): void
     {
-        $before = $this->store()->getOrCreateProfile($this->user);
+        $this->assertSame(0, (int) $this->container['db']->table('pip_profiles')->eq('user_id', $this->user)->count());
         [$status, $json] = $this->call('state', 'GET');
         $this->assertSame(200, $status);
         $this->assertTrue($json['ok']);
-        $afterGet = $this->store()->getOrCreateProfile($this->user);
-        $this->assertSame((int) $before['revision'], (int) $afterGet['revision'], 'GET pip/state must not mutate profile');
+        $this->assertSame(0, (int) $this->container['db']->table('pip_profiles')->eq('user_id', $this->user)->count(), 'First GET pip/state must not insert a profile row');
 
         [$statusNoCsrf] = $this->call('state', 'POST', json_encode(['visibility' => 'visible']));
         $this->assertSame(403, $statusNoCsrf, 'POST pip/state without CSRF must fail closed');
@@ -554,6 +553,7 @@ final class ControllerTest extends Base
         [$statusWithCsrf, $postJson] = $this->call('state', 'POST', $this->sign(['visibility' => 'visible']));
         $this->assertSame(200, $statusWithCsrf);
         $this->assertTrue($postJson['ok']);
+        $this->assertSame(1, (int) $this->container['db']->table('pip_profiles')->eq('user_id', $this->user)->count());
     }
 
     public function testOversizedBodiesRejectedWith413AcrossAllEndpoints(): void
@@ -575,6 +575,7 @@ final class ControllerTest extends Base
             public function getActiveProjectIds(int $uid): array { return [1, 2]; }
         };
         $this->container['bosun'] = new class {
+            public array $changes = [];
             public function inbox(int $uid): array {
                 return [
                     'agent_id' => 9,
@@ -584,6 +585,10 @@ final class ControllerTest extends Base
                         ['id' => 2, 'project_id' => 2, 'paused' => false, 'items' => [['id' => 20, 'task_id' => 200, 'due' => time() - 172800]]],
                     ],
                 ];
+            }
+            public function change(int $uid, string $verb, array $values): bool {
+                $this->changes[] = [$uid, $verb, $values];
+                return true;
             }
         };
         $this->container['veilState'] = new class {
@@ -596,6 +601,17 @@ final class ControllerTest extends Base
         $this->assertSame(1, $context['bosun']['open_findings']);
         $this->assertSame(10, $context['bosun']['findings'][0]['finding_id']);
 
+        // Explicit hidden-project finding_id must return 404 and never call Bosun change().
+        [$hiddenStatus, $hiddenJson] = $this->call('bosunSnooze', 'POST', $this->sign(['finding_id' => 20]));
+        $this->assertSame(404, $hiddenStatus);
+        $this->assertSame('not_found', $hiddenJson['error']['code']);
+        $this->assertCount(0, $this->container['bosun']->changes);
+
+        // Visible finding_id succeeds.
+        [$visStatus] = $this->call('bosunSnooze', 'POST', $this->sign(['finding_id' => 10]));
+        $this->assertSame(200, $visStatus);
+        $this->assertCount(1, $this->container['bosun']->changes);
+
         $this->template->rendered = [];
         $this->container['veilState'] = new class {
             public function active(): bool { throw new \RuntimeException('boom'); }
@@ -606,6 +622,12 @@ final class ControllerTest extends Base
         $ctxUnknown = $this->template->rendered[0][1];
         $this->assertFalse($ctxUnknown['bosun']['enabled']);
         $this->assertSame(0, $ctxUnknown['bosun']['open_findings']);
+
+        // Explicit finding_id under unknown Veil must fail closed with 404.
+        [$unkStatus, $unkJson] = $this->call('bosunDismiss', 'POST', $this->sign(['finding_id' => 10]));
+        $this->assertSame(404, $unkStatus);
+        $this->assertSame('not_found', $unkJson['error']['code']);
+        $this->assertCount(1, $this->container['bosun']->changes);
     }
 
     private function replaceAuditContext(array $audits): array

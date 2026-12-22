@@ -101,6 +101,9 @@ class PipProcedure extends Base
                     $pdo->beginTransaction();
                 }
                 try {
+                    if (method_exists($pipStore, 'lockProfile')) {
+                        $pipStore->lockProfile($ownerId);
+                    }
                     $hour = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 3600);
                     $day = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 86400);
                     if ($hour >= self::MAX_PER_HOUR || $day >= self::MAX_PER_DAY) {

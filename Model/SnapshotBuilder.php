@@ -30,8 +30,10 @@ class SnapshotBuilder extends Base
             if (is_array($s) || $s instanceof \ArrayObject) return (array) $s;
             if (is_object($s) && method_exists($s, 'get')) { $r = $s->get($userId); return is_array($r) ? $r : []; }
             $pipStore = $this->container['pipStore'] ?? null;
-            if (is_object($pipStore) && method_exists($pipStore, 'getOrCreateProfile')) {
-                $row = $pipStore->getOrCreateProfile($userId);
+            if (is_object($pipStore) && (method_exists($pipStore, 'findProfile') || method_exists($pipStore, 'getOrCreateProfile'))) {
+                $row = method_exists($pipStore, 'findProfile')
+                    ? $pipStore->findProfile($userId)
+                    : $pipStore->getOrCreateProfile($userId);
                 if (is_array($row)) {
                     $row['momentum_score'] = $row['momentum'] ?? 50.0;
                     $row['verified_days'] = $row['positive_days'] ?? 0;
