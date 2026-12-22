@@ -221,7 +221,8 @@ final class PluginTest extends TestCase
             }
         };
         $context = ($bottom[0]['callable'])();
-        $this->assertSame(['pip_config_json'], array_keys($context));
+        $this->assertSame(['pip_hidden', 'pip_config_json'], array_keys($context));
+        $this->assertFalse($context['pip_hidden']);
         $config = json_decode($context['pip_config_json'], true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('pcsrf-0', $config['csrf_token']);
         $this->assertSame('pip:bus', $config['channel']);
@@ -339,7 +340,8 @@ final class PluginTest extends TestCase
         $this->assertSame(['pip.settle'], array_column($jobs, 'id'));
         $this->assertSame('Pip', $jobs[0]['plugin']);
         $this->assertIsCallable($jobs[0]['run']);
-        $this->assertArrayNotHasKey('interval', $jobs[0]);
+        $this->assertGreaterThanOrEqual(60, $jobs[0]['interval']);
+        $this->assertGreaterThan(0, $jobs[0]['budget']);
 
         $calls = [];
         $this->container['pipSettlement'] = new class ($calls) {
@@ -355,6 +357,20 @@ final class PluginTest extends TestCase
             }
         };
         $this->assertSame([[1700000000, 'daily']], $jobs[0]['run'](1700000000, 'daily'));
+    }
+
+    public function testMcpToolsManifestMatchesMcpServerContract(): void
+    {
+        $manifest = json_decode((string) file_get_contents(__DIR__.'/../mcp-tools.json'), true, 64, JSON_THROW_ON_ERROR);
+        $this->assertSame('Pip', $manifest['plugin']);
+        $this->assertCount(2, $manifest['tools']);
+        foreach ($manifest['tools'] as $tool) {
+            foreach ($tool['actions'] as $action) {
+                $this->assertSame([], $action['errors'], 'McpServer requires empty or integer-coded errors');
+                $this->assertNotContains('action', $action['params']['required'], 'action is reserved by McpServer');
+            }
+        }
+        $this->assertSame(['gesture'], $manifest['tools'][1]['actions'][0]['params']['required']);
     }
 
     public function testAiConnectorFeature(): void

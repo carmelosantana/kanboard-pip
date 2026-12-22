@@ -124,7 +124,12 @@ final class Plugin extends Base
                 if (!isset($container['userSession']) || !$container['userSession']->isLogged()) {
                     return [];
                 }
-                return ['pip_config_json' => (new PipController($container))->configJson()];
+                $ctrl = new PipController($container);
+                $userId = (int) $container['userSession']->getId();
+                return [
+                    'pip_hidden' => (bool) ($ctrl->settings($userId)['hidden'] ?? false),
+                    'pip_config_json' => $ctrl->configJson(),
+                ];
             },
         ]);
         $this->hook->on('template:header:dropdown', ['template' => 'Pip:header/dropdown']);
@@ -209,6 +214,8 @@ final class Plugin extends Base
             'id' => 'pip.settle',
             'plugin' => 'Pip',
             'title' => t('Settle Pip verified days'),
+            'interval' => 3600,
+            'budget' => 20,
             'run' => static function (int $deadline, string $trigger) use ($container): array {
                 if (!isset($container['pipSettlement'])) {
                     return ['status' => 'failed', 'summary' => 'Pip settlement is unavailable'];

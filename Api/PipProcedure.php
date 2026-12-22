@@ -72,9 +72,9 @@ class PipProcedure extends Base
             'safe_copy' => $safe, 'needs' => ['xp_today' => (int)($p['xp_today'] ?? 0), 'verified_ships' => (int)($p['verified_ships'] ?? 0)]];
     }
 
-    public function petInteract(string $action): array {
+    public function petInteract(string $gesture): array {
         // Strict allowlist: any free text / unknown verb is rejected before auth side effects.
-        if (!in_array($action, self::ACTIONS, true)) return ['ok' => false, 'error' => 'unknown_action'];
+        if (!in_array($gesture, self::ACTIONS, true)) return ['ok' => false, 'error' => 'unknown_action'];
         $uid = $this->authUserId();
         $ownerId = $this->resolveOwner($uid);
         if ($ownerId <= 0) return ['ok' => false, 'error' => 'unauthorized'];
@@ -90,18 +90,36 @@ class PipProcedure extends Base
             $log[] = $now;
             if ($store instanceof \ArrayObject) $store[$uid] = $log; else $this->container['pipInteractStore'] = [$uid => $log];
             // Deliberately no XP/bond/profile mutation.
-            return ['ok' => true, 'action' => $action, 'xp_delta' => 0];
+            return ['ok' => true, 'action' => $gesture, 'xp_delta' => 0];
         }
         try {
             $pipStore = $this->container['pipStore'] ?? null;
             if (is_object($pipStore) && method_exists($pipStore, 'agentInteractionCountSince') && method_exists($pipStore, 'recordAgentInteraction')) {
-                $hour = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 3600);
-                $day = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 86400);
-                if ($hour >= self::MAX_PER_HOUR || $day >= self::MAX_PER_DAY) {
-                    return ['ok' => false, 'error' => 'rate_limited'];
+                $pdo = isset($this->container['db']) ? $this->container['db']->getConnection() : null;
+                $ownTx = $pdo instanceof \PDO && !$pdo->inTransaction();
+                if ($ownTx) {
+                    $pdo->beginTransaction();
                 }
-                $pipStore->recordAgentInteraction($ownerId, $uid, $action, $now);
-                return ['ok' => true, 'action' => $action, 'xp_delta' => 0];
+                try {
+                    $hour = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 3600);
+                    $day = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 86400);
+                    if ($hour >= self::MAX_PER_HOUR || $day >= self::MAX_PER_DAY) {
+                        if ($ownTx) {
+                            $pdo->rollBack();
+                        }
+                        return ['ok' => false, 'error' => 'rate_limited'];
+                    }
+                    $pipStore->recordAgentInteraction($ownerId, $uid, $gesture, $now);
+                    if ($ownTx) {
+                        $pdo->commit();
+                    }
+                    return ['ok' => true, 'action' => $gesture, 'xp_delta' => 0];
+                } catch (\Throwable $e) {
+                    if ($ownTx && $pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    throw $e;
+                }
             }
         } catch (\Throwable) {
             return ['ok' => false, 'error' => 'rate_limited'];

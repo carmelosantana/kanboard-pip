@@ -20,6 +20,8 @@ class PipController extends BaseController
     public const INTENTS = [...self::ACTIONS, 'toggle', 'toggle_ghost'];
 
     public const MAX_RULES_BYTES = 65536;
+    public const MAX_PAYLOAD_BYTES = 8192;
+    public const MAX_PAYLOAD_KEYS = 64;
     public const CARE_COOLDOWN_S = 30;
     public const LEDGER_DAYS = 30;
 
@@ -31,6 +33,8 @@ class PipController extends BaseController
     private const PATCH_SECTIONS = ['policy', 'chemicals', 'memory', 'learning', 'streaks', 'modes', 'actions', 'thoughts', 'evolution', 'drones'];
     /** The views a pet can be shown in; the same list the rules declare under `surfaces.supported`. */
     private const SURFACES = ['paper', 'ghost', 'collapsed', 'popout', 'video_pip', 'document_pip'];
+    /** Only in-page surfaces are persisted as the user's saved default view. */
+    private const PERSISTENT_SURFACES = ['paper', 'ghost', 'collapsed'];
 
     private const TELEMETRY = [
         'surface' => 'enum', 'visibility' => 'enum', 'pressure_state' => 'enum', 'host_load_band' => 'enum',
@@ -54,9 +58,14 @@ class PipController extends BaseController
         }
         try {
             $store = $this->container['pipStore'];
-            $state = $this->advance($userId, ['project_id' => $this->projectId()]);
+            $state = $this->advance($userId, ['project_id' => $this->projectId()], false);
             $profile = $store->getOrCreateProfile($userId);
+            $bosun = $this->scopedBosunSummary($userId, time());
+            if ($bosun['enabled'] && !$state['safe_copy']) {
+                $bosun['inbox_url'] = str_replace('&amp;', '&', $this->helper->url->href('InboxController', 'index', ['plugin' => 'AgentChat']));
+            }
             $context = [
+                'title' => t('Pip Studio'),
                 'characters' => self::characters(),
                 'facts' => $state['facts']['values'],
                 'decision' => $state['decision'],
@@ -64,14 +73,17 @@ class PipController extends BaseController
                 'brain_state' => $state['state'],
                 'ledger' => self::ledger($profile),
                 'ledger_days' => self::ledgerDays($store->dailyHistory($userId, self::LEDGER_DAYS)),
-                'bosun' => $this->container['pipEcosystem']->bosunSummary($userId, time()),
+                'bosun' => $bosun,
                 'lanparty_installed' => isset($this->container['lanpartyScores']),
                 'character_id' => $profile['character_id'],
                 'safe_copy' => $state['safe_copy'],
                 'rules_override' => $store->getRuleOverride($userId),
                 'studio_config' => $this->config($userId, 'studio') + ['initial_state' => $this->initialState($state)],
             ];
-            $this->response->html($this->template->render('Pip:studio/show', $context));
+            $html = isset($this->helper->layout) && method_exists($this->helper->layout, 'app')
+                ? $this->helper->layout->app('Pip:studio/show', $context)
+                : $this->template->render('Pip:studio/show', $context);
+            $this->response->html($html);
         } catch (Throwable $error) {
             $this->failPage($error);
         }
@@ -86,7 +98,7 @@ class PipController extends BaseController
             return;
         }
         try {
-            $state = $this->advance($userId, ['project_id' => null, 'telemetry' => ['surface' => 'popout']]);
+            $state = $this->advance($userId, ['project_id' => null, 'telemetry' => ['surface' => 'popout']], false);
             $config = $this->config($userId, 'popout');
             $config['character'] = $state['profile']['character_id'];
             $config['character_url'] = $config['asset_base'].'characters/'.$config['character'].'.json';
@@ -111,12 +123,26 @@ class PipController extends BaseController
             $this->jsonError(403, 'forbidden');
             return;
         }
+        $isPost = $this->request->isPost();
         try {
-            $payload = $this->request->isPost() ? $this->payload() : [];
+            $payload = $isPost ? $this->payload() : [];
+        } catch (\OverflowException) {
+            $this->jsonError(413, 'too_large');
+            return;
+        } catch (InvalidArgumentException) {
+            $this->jsonError(400, 'bad_request');
+            return;
+        }
+        if ($isPost && !$this->csrfValid($payload)) {
+            $this->jsonError(403, 'forbidden');
+            return;
+        }
+        try {
+            // GET is strictly read-only (no profile write); POST requires CSRF and persists the tick.
             $this->jsonResponse($this->advance($userId, [
                 'project_id' => $this->projectId($payload),
                 'telemetry' => self::telemetry($payload),
-            ]));
+            ], $isPost));
         } catch (InvalidArgumentException $error) {
             $this->jsonError(400, 'bad_request');
         } catch (Throwable $error) {
@@ -137,6 +163,9 @@ class PipController extends BaseController
         }
         try {
             $payload = $this->payload();
+        } catch (\OverflowException) {
+            $this->jsonError(413, 'too_large');
+            return;
         } catch (InvalidArgumentException) {
             $this->jsonError(400, 'bad_request');
             return;
@@ -254,7 +283,10 @@ class PipController extends BaseController
             $this->refusePage();
             return;
         }
-        $url = $this->request->isSafeRedirectUri($returnTo)
+        $safeRedirect = method_exists($this->request, 'isSafeRedirectUri')
+            ? $this->request->isSafeRedirectUri($returnTo)
+            : ($returnTo !== '' && $returnTo[0] === '/' && !str_starts_with($returnTo, '//'));
+        $url = $safeRedirect
             ? $returnTo
             : $this->helper->url->to('DashboardController', 'show');
         $this->response->redirect($url);
@@ -345,7 +377,11 @@ class PipController extends BaseController
                     if (!is_string($view) || !in_array($view, $rules['surfaces']['supported'], true)) {
                         return $invalid;
                     }
-                    $settings['view'] = $view;
+                    // Persist only in-page views so transient popout/PiP states never hijack future tabs.
+                    if (in_array($view, self::PERSISTENT_SURFACES, true)) {
+                        $settings['view'] = $view;
+                    }
+                    $change['telemetry'] = ['surface' => $view];
                     break;
                 case 'set_character':
                     $character = $params['character_id'] ?? null;
@@ -516,10 +552,9 @@ class PipController extends BaseController
     }
 
     /**
-     * Bring the owner's pet up to now and save it. `$change` may hold `thought`, `snooze_s`,
-     * `settings`, `fields`, `project_id` and `telemetry`.
+     * Bring the owner's pet up to now. When `$persist` is false (GET reads), evaluate without writing to the database.
      */
-    private function advance(int $userId, array $change = []): array
+    private function advance(int $userId, array $change = [], bool $persist = true): array
     {
         $store = $this->container['pipStore'];
         $profile = $store->getOrCreateProfile($userId);
@@ -530,6 +565,18 @@ class PipController extends BaseController
         $projectId = $change['project_id'] ?? null;
         $snapshot = $this->container['pipSnapshot']->build($userId, $projectId, $telemetry, $now);
 
+        // Surface unexpired streak-loss or milestone cues recorded at settlement.
+        if (!isset($change['thought']) && is_string($profile['streak_cue_json'] ?? null)) {
+            try {
+                $cue = json_decode($profile['streak_cue_json'], true, 8, JSON_THROW_ON_ERROR);
+                if (is_array($cue) && is_string($cue['thought'] ?? null) && (int) ($cue['until'] ?? 0) > $now) {
+                    $change['thought'] = $cue['thought'];
+                }
+            } catch (JsonException) {
+                // Ignore malformed cue JSON.
+            }
+        }
+
         try {
             $tick = $this->tick($this->engineFor($userId), $brain, $snapshot['values'], $now, $change);
         } catch (InvalidArgumentException) {
@@ -537,11 +584,14 @@ class PipController extends BaseController
             $brain = is_array($brain) && is_array($brain['values'] ?? null) ? ['values' => $brain['values']] : null;
             $tick = $this->tick(new DecisionEngine(), $brain, $snapshot['values'], $now, $change);
         }
-        $fields = ['brain_json' => DecisionEngine::canonicalJson($tick['state']), 'settings_json' => json_encode($settings, JSON_THROW_ON_ERROR)]
-            + ($change['fields'] ?? []);
-        $store->saveProfile($userId, $fields);
-        $profile = $store->getOrCreateProfile($userId);
+        if ($persist) {
+            $fields = ['brain_json' => DecisionEngine::canonicalJson($tick['state']), 'settings_json' => json_encode($settings, JSON_THROW_ON_ERROR)]
+                + ($change['fields'] ?? []);
+            $store->saveProfile($userId, $fields);
+            $profile = $store->getOrCreateProfile($userId);
+        }
         $ui = self::safeUiContext($snapshot['ui_context']);
+        $targets = $this->safeTargets($ui, $snapshot['values']);
         return [
             'ok' => true,
             'now' => $now,
@@ -553,9 +603,49 @@ class PipController extends BaseController
             'trace' => $tick['trace'],
             'facts' => ['values' => $snapshot['values'], 'events' => []],
             'ui_context' => $ui,
+            'targets' => $targets,
             'safe_copy' => $ui['safe_copy'],
             'characters' => self::characters(),
         ];
+    }
+
+    private function safeTargets(array $ui, array $values): array
+    {
+        if ($ui['safe_copy'] !== false) {
+            return [];
+        }
+        $targets = [];
+        $staleTaskId = (int) ($ui['stale_target']['task_id'] ?? 0);
+        if ($staleTaskId > 0) {
+            $targets['open_oldest'] = str_replace('&amp;', '&', $this->helper->url->href('TaskViewController', 'show', ['task_id' => $staleTaskId]));
+        }
+        if (!empty($values['bosun.enabled'])) {
+            $targets['review_finding'] = str_replace('&amp;', '&', $this->helper->url->href('InboxController', 'index', ['plugin' => 'AgentChat']));
+        }
+        if (class_exists('Kanboard\\Plugin\\Agents\\Plugin', false)) {
+            $targets['view_wip'] = str_replace('&amp;', '&', $this->helper->url->href('WipController', 'index', ['plugin' => 'Agents']));
+        }
+        return $targets;
+    }
+
+    private function scopedBosunSummary(int $userId, int $now): array
+    {
+        $eco = $this->container['pipEcosystem'];
+        if (!method_exists($eco, 'veilStatus')) {
+            return $eco->bosunSummary($userId, $now);
+        }
+        $veil = $eco->veilStatus($userId);
+        if ($veil['active'] === null) {
+            return $eco->bosunSummary($userId, $now, [], true);
+        }
+        $accessible = [];
+        try {
+            $accessible = array_map('intval', (array) $this->projectPermissionModel->getActiveProjectIds($userId));
+        } catch (Throwable) {
+            $accessible = [];
+        }
+        $visible = array_values(array_diff($accessible, $veil['hidden_project_ids']));
+        return $eco->bosunSummary($userId, $now, $visible, false);
     }
 
     /** Steps of at most one day catch the pet up, so day boundaries reset as they would have live. */
@@ -593,11 +683,18 @@ class PipController extends BaseController
 
     private function initialState(array $state): array
     {
+        $ui = is_array($state['ui_context'] ?? null) ? $state['ui_context'] : [];
+        if (is_array($ui['stale_target'] ?? null)) {
+            // Never bake raw task titles into server-rendered HTML attributes.
+            $ui['stale_target']['title'] = null;
+        }
         return [
             'facts' => $state['facts']['values'],
             'decision' => $state['decision'],
             'trace' => $state['trace'],
             'state' => $state['state'],
+            'ui_context' => $ui,
+            'targets' => $state['targets'] ?? [],
             'safe_copy' => $state['safe_copy'],
         ];
     }
@@ -610,8 +707,11 @@ class PipController extends BaseController
             'independent_ships', 'tidy_days', 'work_days_mask'] as $key) {
             $numbers[$key] = (int) ($profile[$key] ?? 0);
         }
+        $momentum = (float) ($profile['momentum'] ?? 50);
         return $numbers + [
-            'momentum' => (float) ($profile['momentum'] ?? 50),
+            'momentum' => $momentum,
+            'momentum_score' => $momentum,
+            'verified_days' => $numbers['positive_days'],
             'character_id' => (string) ($profile['character_id'] ?? 'pip'),
             'last_settled_day' => (string) ($profile['last_settled_day'] ?? ''),
         ];
@@ -622,12 +722,20 @@ class PipController extends BaseController
     {
         $days = [];
         foreach ($rows as $row) {
+            $weightUnits = round(((int) ($row['weight_millionths'] ?? 0)) / 1000000, 4);
+            $arrivals = (int) ($row['arrivals'] ?? 0);
+            $verified = (int) ($row['verified_count'] ?? 0);
             $days[] = [
                 'utc_day' => (string) $row['utc_day'],
+                'date' => (string) $row['utc_day'],
                 'xp_awarded' => (int) $row['xp_awarded'],
+                'xp' => (int) $row['xp_awarded'],
                 'ranked_xp' => (int) $row['ranked_xp'],
-                'verified_count' => (int) $row['verified_count'],
-                'arrivals' => (int) $row['arrivals'],
+                'verified_count' => $verified,
+                'verified' => $verified,
+                'weighted_units' => $weightUnits,
+                'arrivals' => $arrivals,
+                'excluded' => max(0, $arrivals - $verified),
                 'streak_days' => (int) $row['streak_days'],
                 'tidy_streak' => (int) $row['tidy_streak'],
                 'momentum' => (float) $row['momentum'],
@@ -723,15 +831,26 @@ class PipController extends BaseController
         return $values;
     }
 
-    /** The request body as a map: a JSON object, decoded strictly, or the form fields. */
-    private function payload(): array
+    /** The request body as a map: a JSON object, decoded strictly, or the form fields, capped before parsing. */
+    private function payload(int $maxBytes = self::MAX_PAYLOAD_BYTES): array
     {
         $raw = (string) $this->request->getBody();
+        if (strlen($raw) > $maxBytes) {
+            throw new \OverflowException('Payload exceeds size cap');
+        }
         $trimmed = ltrim($raw);
         if ($trimmed !== '' && ($trimmed[0] === '{' || $trimmed[0] === '[')) {
-            return self::decodeBody($raw);
+            $decoded = self::decodeBody($raw);
+            if (count($decoded) > self::MAX_PAYLOAD_KEYS) {
+                throw new InvalidArgumentException('Too many fields');
+            }
+            return $decoded;
         }
-        return $this->request->getRawFormValues();
+        $form = $this->request->getRawFormValues();
+        if (count($form) > self::MAX_PAYLOAD_KEYS || strlen(json_encode($form) ?: '') > $maxBytes) {
+            throw new \OverflowException('Form payload exceeds size cap');
+        }
+        return $form;
     }
 
     private static function decodeBody(string $raw): array
@@ -772,6 +891,9 @@ class PipController extends BaseController
         }
         try {
             $payload = $this->payload();
+        } catch (\OverflowException) {
+            $this->jsonError(413, 'too_large');
+            return;
         } catch (InvalidArgumentException) {
             $this->jsonError(400, 'bad_request');
             return;
@@ -780,12 +902,16 @@ class PipController extends BaseController
             $this->jsonError(403, 'forbidden');
             return;
         }
-        $raw = $payload['finding_id'] ?? null;
-        $finding = is_int($raw) || (is_string($raw) && ctype_digit($raw)) && $raw !== '' ? (int) $raw : 0;
         $bosun = $this->container['bosun'] ?? null;
         if (!is_object($bosun) || !method_exists($bosun, 'inbox') || !method_exists($bosun, 'change')) {
             $this->jsonError(404, 'bosun_unavailable');
             return;
+        }
+        $raw = $payload['finding_id'] ?? null;
+        $finding = is_int($raw) || (is_string($raw) && ctype_digit($raw) && $raw !== '') ? (int) $raw : 0;
+        if ($finding <= 0) {
+            $summary = $this->scopedBosunSummary($userId, time());
+            $finding = (int) ($summary['findings'][0]['finding_id'] ?? 0);
         }
         if ($finding <= 0 || !$this->ownsFinding($bosun, $userId, $finding)) {
             // A finding the viewer cannot see does not exist as far as this endpoint is concerned.
@@ -800,7 +926,7 @@ class PipController extends BaseController
             $this->logger->error('Pip Bosun change failed: '.get_class($error));
         }
         if (!$changed) {
-            $this->jsonError(403, 'forbidden');
+            $this->jsonError(409, 'conflict');
             return;
         }
         $this->jsonResponse(['ok' => true, 'action' => $verb, 'finding_id' => $finding]);

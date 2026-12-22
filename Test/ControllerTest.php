@@ -227,7 +227,7 @@ final class ControllerTest extends Base
         $this->assertFalse($this->settings()['hidden']);
 
         $this->assertSame(200, $this->call('interact', 'POST', $this->sign(['action' => 'set_view', 'view' => 'document_pip']))[0]);
-        $this->assertSame('document_pip', $this->settings()['view']);
+        $this->assertSame('ghost', $this->settings()['view'], 'Transient PiP surfaces never overwrite the saved in-page view');
         $this->assertSame(200, $this->call('interact', 'POST', form: ['csrf_token' => $this->csrf, 'action' => 'set_character', 'character_id' => 'pip'])[0]);
         $this->assertSame(200, $this->call('interact', 'POST', $this->sign(['action' => 'set_schedule', 'work_days_mask' => 0]))[0]);
         $profile = $this->store()->getOrCreateProfile($this->user);
@@ -392,7 +392,10 @@ final class ControllerTest extends Base
             $this->assertArrayHasKey($key, $context, $key);
         }
         $this->assertSame('pip', $context['character_id']);
-        $this->assertSame($this->ecosystem->summary, $context['bosun']);
+        foreach ($this->ecosystem->summary as $bk => $bv) {
+            $this->assertSame($bv, $context['bosun'][$bk], 'bosun.'.$bk);
+        }
+        $this->assertArrayHasKey('inbox_url', $context['bosun']);
         $this->assertTrue($this->container['token']->validateReusableCSRFToken($context['studio_config']['csrf_token']));
         $this->assertSame($this->user, $context['studio_config']['user_id']);
         $this->assertSame([], $context['ledger_days']);
@@ -534,6 +537,75 @@ final class ControllerTest extends Base
         $this->assertSame(403, $this->call('rules', 'POST', form: ['reset' => '1'])[0]);
         $this->assertSame(403, $this->call('rules', 'POST', '{"csrf_token":"forged",')[0], 'An unreadable body with no vouching header is not trusted');
         $this->assertSame(400, $this->call('rules', 'POST', '{', server: ['HTTP_X_CSRF_TOKEN' => $this->csrf])[0], 'A vouched-for body that cannot be read is a bad request');
+    }
+
+    public function testGetStateIsReadOnlyAndPostStateRequiresCsrf(): void
+    {
+        $before = $this->store()->getOrCreateProfile($this->user);
+        [$status, $json] = $this->call('state', 'GET');
+        $this->assertSame(200, $status);
+        $this->assertTrue($json['ok']);
+        $afterGet = $this->store()->getOrCreateProfile($this->user);
+        $this->assertSame((int) $before['revision'], (int) $afterGet['revision'], 'GET pip/state must not mutate profile');
+
+        [$statusNoCsrf] = $this->call('state', 'POST', json_encode(['visibility' => 'visible']));
+        $this->assertSame(403, $statusNoCsrf, 'POST pip/state without CSRF must fail closed');
+
+        [$statusWithCsrf, $postJson] = $this->call('state', 'POST', $this->sign(['visibility' => 'visible']));
+        $this->assertSame(200, $statusWithCsrf);
+        $this->assertTrue($postJson['ok']);
+    }
+
+    public function testOversizedBodiesRejectedWith413AcrossAllEndpoints(): void
+    {
+        $huge = '{"csrf_token":"'.$this->csrf.'","action":"pat","pad":"'.str_repeat('a', PipController::MAX_PAYLOAD_BYTES + 64).'"}';
+        foreach (['state', 'interact', 'bosunSnooze', 'bosunDismiss'] as $action) {
+            [$status, $json] = $this->call($action, 'POST', $huge);
+            $this->assertSame(413, $status, $action.' must reject oversized bodies');
+            $this->assertSame('too_large', $json['error']['code'], $action);
+        }
+    }
+
+    public function testStudioBosunWithholdsCountsUnderUnknownVeilAndFiltersHiddenProjects(): void
+    {
+        $this->template = $this->templateSpy();
+        $this->container['template'] = $this->template;
+        $this->container['pipEcosystem'] = new \Kanboard\Plugin\Pip\Model\EcosystemAdapter($this->container);
+        $this->container['projectPermissionModel'] = new class {
+            public function getActiveProjectIds(int $uid): array { return [1, 2]; }
+        };
+        $this->container['bosun'] = new class {
+            public function inbox(int $uid): array {
+                return [
+                    'agent_id' => 9,
+                    'healthy' => true,
+                    'watches' => [
+                        ['id' => 1, 'project_id' => 1, 'paused' => false, 'items' => [['id' => 10, 'task_id' => 100, 'due' => time() - 86400]]],
+                        ['id' => 2, 'project_id' => 2, 'paused' => false, 'items' => [['id' => 20, 'task_id' => 200, 'due' => time() - 172800]]],
+                    ],
+                ];
+            }
+        };
+        $this->container['veilState'] = new class {
+            public function active(): bool { return true; }
+            public function hiddenIds(): array { return [2]; }
+        };
+        [$status] = $this->call('show');
+        $this->assertSame(200, $status);
+        $context = $this->template->rendered[0][1];
+        $this->assertSame(1, $context['bosun']['open_findings']);
+        $this->assertSame(10, $context['bosun']['findings'][0]['finding_id']);
+
+        $this->template->rendered = [];
+        $this->container['veilState'] = new class {
+            public function active(): bool { throw new \RuntimeException('boom'); }
+            public function hiddenIds(): array { return []; }
+        };
+        [$statusUnknown] = $this->call('show');
+        $this->assertSame(200, $statusUnknown);
+        $ctxUnknown = $this->template->rendered[0][1];
+        $this->assertFalse($ctxUnknown['bosun']['enabled']);
+        $this->assertSame(0, $ctxUnknown['bosun']['open_findings']);
     }
 
     private function replaceAuditContext(array $audits): array

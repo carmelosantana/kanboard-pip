@@ -108,9 +108,13 @@
   function normalizeConfig(rawConfig) {
     var c = isObject(rawConfig) ? rawConfig : {};
     var ep = isObject(c.endpoints) ? c.endpoints : {};
+    var isPopout = Boolean(c.is_popout || c.isPopout);
     var surface = typeof c.surface === 'string' && VALID_VIEWS.indexOf(c.surface) >= 0
       ? c.surface
       : (typeof c.default_surface === 'string' && VALID_VIEWS.indexOf(c.default_surface) >= 0 ? c.default_surface : 'paper');
+    if (!isPopout && surface !== 'paper' && surface !== 'ghost' && surface !== 'collapsed') {
+      surface = 'paper';
+    }
     var assetBase = typeof c.asset_base === 'string' ? c.asset_base : '/plugins/Pip/Assets/';
     var charId = typeof c.character === 'string' && c.character ? c.character
       : (typeof c.character_id === 'string' && c.character_id ? c.character_id : 'pip');
@@ -120,7 +124,8 @@
       projectId: c.project_id !== undefined ? c.project_id : (c.projectId !== undefined ? c.projectId : null),
       csrfToken: String(c.csrf_token || c.csrfToken || ''),
       surface: surface,
-      isPopout: Boolean(c.is_popout || c.isPopout || surface === 'popout'),
+      isPopout: isPopout,
+      hidden: Boolean(c.hidden),
       characterId: charId,
       characterUrl: c.character_url || c.characterUrl || (assetBase + 'characters/' + encodeURIComponent(charId) + '.json'),
       characterData: isObject(c.character_data) ? c.character_data : null,
@@ -1163,7 +1168,8 @@
       return res.json();
     }).then(function (data) {
       if (isObject(data)) {
-        self.applyServerPayload(data, true);
+        var shouldBroadcast = ['sync', 'gap', 'invalidate'].indexOf(_reason) < 0;
+        self.applyServerPayload(data, shouldBroadcast);
       }
       self.schedulePoll();
       return data;
@@ -1186,10 +1192,10 @@
     if (this.destroyed || this.loggedOut) {
       return;
     }
-    // Leader polls actively; followers keep a gentle heartbeat to detect leader exit.
+    // Leader polls actively (and keeps localStorage lease fresher than LEADER_TTL_MS); followers detect leader exit.
     var visible = this.doc.visibilityState === 'visible';
     var delay = this.isLeader
-      ? (visible ? this.config.pollIntervalMs : POLL_IDLE_MS)
+      ? (visible ? this.config.pollIntervalMs : Math.min(POLL_IDLE_MS, Math.max(5000, LEADER_TTL_MS - 5000)))
       : LEADER_TTL_MS;
 
     this.pollTimer = root.setTimeout(function () {
@@ -1217,6 +1223,20 @@
     this.facts = extractFacts(data);
     this.decision = extractDecision(data);
     this.safeCopy = isSafeCopy(data, this.facts);
+    if (isObject(data.settings)) {
+      if (typeof data.settings.hidden === 'boolean' && this.rootEl && !this.config.isPopout) {
+        this.config.hidden = data.settings.hidden;
+        if (data.settings.hidden) {
+          this.rootEl.setAttribute('hidden', '');
+        } else {
+          this.rootEl.removeAttribute('hidden');
+        }
+      }
+      var sv = data.settings.view;
+      if (!this.config.isPopout && (sv === 'paper' || sv === 'ghost' || sv === 'collapsed') && sv !== this.view && this.view !== 'document_pip' && this.view !== 'video_pip') {
+        this.setView(sv, { syncServer: false, saveSession: true });
+      }
+    }
     if (typeof data.revision === 'number') {
       this.revision = data.revision;
     } else if (isObject(data.profile) && typeof data.profile.revision === 'number') {
@@ -1503,7 +1523,10 @@
     var self = this;
     var url = kind === 'dismiss' ? this.config.endpoints.bosunDismiss : this.config.endpoints.bosunSnooze;
     var uiCtx = isObject(this.payload && this.payload.ui_context) ? this.payload.ui_context : {};
-    var resolvedId = findingId || uiCtx.bosun_finding_id || (isObject(uiCtx.bosun_finding) ? uiCtx.bosun_finding.id : null);
+    var resolvedId = findingId
+      || (isObject(uiCtx.bosun_top_finding) ? uiCtx.bosun_top_finding.finding_id : null)
+      || uiCtx.bosun_finding_id
+      || (isObject(uiCtx.bosun_finding) ? uiCtx.bosun_finding.id : null);
     var payload = resolvedId ? { finding_id: Number(resolvedId) } : {};
     return this.postJson(url, payload)
       .then(function (data) {
@@ -1612,13 +1635,39 @@
 
   // ------------------------------------------------------------------ Ghost
 
-  PipOverlayController.prototype.mountGhost = function () {
+  PipOverlayController.prototype.ensureGhostPaths = function () {
     var self = this;
-    this.ghostActive = true;
+    if (Array.isArray(this.ghostPaths) && this.ghostPaths.length > 0) {
+      return Promise.resolve(this.ghostPaths);
+    }
+    if (this.ghostPathsPromise) {
+      return this.ghostPathsPromise;
+    }
+    if (typeof root.fetch !== 'function') {
+      this.ghostPaths = [];
+      return Promise.resolve(this.ghostPaths);
+    }
+    var url = this.config.assetBase + 'rules/packs/ghost.json';
+    this.ghostPathsPromise = root.fetch(url, { credentials: 'same-origin' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (pack) {
+        self.ghostPaths = pack && Array.isArray(pack.entries) ? pack.entries : [];
+        return self.ghostPaths;
+      })
+      .catch(function () {
+        self.ghostPaths = [];
+        return self.ghostPaths;
+      });
+    return this.ghostPathsPromise;
+  };
+
+  PipOverlayController.prototype.ghostPayload = function (includeCallbacks) {
+    var self = this;
+    var uiCtx = isObject(this.payload && this.payload.ui_context) ? this.payload.ui_context : {};
     var targets = {
-      stale: this.uiContext && this.uiContext.stale_target ? this.uiContext.stale_target.task_id : null,
-      blocked: this.uiContext && this.uiContext.blocked_target ? this.uiContext.blocked_target.task_id : null,
-      ship: this.uiContext && this.uiContext.ship_target ? this.uiContext.ship_target.task_id : null
+      stale: isObject(uiCtx.stale_target) ? uiCtx.stale_target.task_id : null,
+      blocked: isObject(uiCtx.blocked_target) ? uiCtx.blocked_target.task_id : null,
+      ship: isObject(uiCtx.ship_target) ? uiCtx.ship_target.task_id : null
     };
     var payload = {
       character: this.character,
@@ -1627,27 +1676,34 @@
       safeCopy: this.safeCopy,
       reducedMotion: this.reducedMotion,
       targets: targets,
-      stale_target: this.uiContext ? this.uiContext.stale_target : null,
-      paths: this.ghostPaths || [],
-      onInteract: function (action, extra) { self.interact(action, extra); },
-      onExit: function () { self.setView('paper'); },
-      onSwitchView: function (v) { self.setView(v); }
+      stale_target: uiCtx.stale_target || null,
+      paths: Array.isArray(this.ghostPaths) ? this.ghostPaths : []
     };
+    if (includeCallbacks) {
+      payload.onInteract = function (action, extra) { self.interact(action, extra); };
+      payload.onExit = function () { self.setView('paper'); };
+      payload.onSwitchView = function (v) { self.setView(v); };
+    }
+    return payload;
+  };
 
+  PipOverlayController.prototype.mountGhost = function () {
+    var self = this;
+    this.ghostActive = true;
     var ghost = root.PipGhost;
     if (ghost) {
-      if (typeof ghost.mount === 'function') {
-        ghost.mount(payload);
-        return;
-      }
-      if (typeof ghost.enable === 'function') {
-        ghost.enable(payload);
-        return;
-      }
-      if (typeof ghost.start === 'function') {
-        ghost.start(payload);
-        return;
-      }
+      this.ensureGhostPaths().then(function () {
+        if (!self.ghostActive) { return; }
+        var payload = self.ghostPayload(true);
+        if (typeof ghost.mount === 'function') {
+          ghost.mount(payload);
+        } else if (typeof ghost.enable === 'function') {
+          ghost.enable(payload);
+        } else if (typeof ghost.start === 'function') {
+          ghost.start(payload);
+        }
+      });
+      return;
     }
 
     // Graceful built-in transparent floor perch fallback with 1px Paper halo.
@@ -1668,21 +1724,7 @@
 
   PipOverlayController.prototype.updateGhost = function () {
     var ghost = root.PipGhost;
-    var targets = {
-      stale: this.uiContext && this.uiContext.stale_target ? this.uiContext.stale_target.task_id : null,
-      blocked: this.uiContext && this.uiContext.blocked_target ? this.uiContext.blocked_target.task_id : null,
-      ship: this.uiContext && this.uiContext.ship_target ? this.uiContext.ship_target.task_id : null
-    };
-    var payload = {
-      character: this.character,
-      facts: this.facts,
-      decision: this.decision,
-      safeCopy: this.safeCopy,
-      reducedMotion: this.reducedMotion,
-      targets: targets,
-      stale_target: this.uiContext ? this.uiContext.stale_target : null,
-      paths: this.ghostPaths || []
-    };
+    var payload = this.ghostPayload(false);
     if (ghost && typeof ghost.update === 'function') {
       ghost.update(payload);
     } else if (this.ghostFallbackEl) {

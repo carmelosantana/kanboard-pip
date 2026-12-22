@@ -48,7 +48,15 @@ final class SettlementService extends Base
                         'mode' => 'daily', 'season' => 'pet-1', 'run_ref' => $row['lanparty_run_ref'],
                         'finished_at' => strtotime($row['utc_day'].' 23:59:59 UTC'), 'bots' => (bool) $row['assisted'],
                     ]);
-                } catch (Throwable) {
+                } catch (\InvalidArgumentException $e) {
+                    // Permanent validation rejection: park row so newer runs are never starved.
+                    $store->markLanPartySynced((int) $row['id']);
+                    continue;
+                } catch (Throwable $e) {
+                    if (str_contains(get_class($e), 'ScoreRejected')) {
+                        $store->markLanPartySynced((int) $row['id']);
+                        continue;
+                    }
                     $more = true;
                     continue;
                 }

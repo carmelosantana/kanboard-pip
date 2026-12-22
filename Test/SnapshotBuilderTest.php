@@ -180,5 +180,40 @@ namespace Kanboard\Plugin\Pip\Test {
             self::assertNull($r['values']['client.input_idle_s']);
             self::assertArrayNotHasKey('title', $r['values']);
         }
+
+        public function testEmptyProjectScopeSkipsAgentsWipViewNeverPassesNull(): void {
+            $calls = new \ArrayObject([]);
+            $wipView = new class ($calls) {
+                public function __construct(private \ArrayObject $calls) {}
+                public function flags(int $uid, string $scope, ?array $pids, bool $includeClosed, ?string $q, int $now): array {
+                    $this->calls[] = $pids;
+                    return ['summary' => ['flagged' => 9, 'stale' => 4, 'in_progress' => 3]];
+                }
+            };
+            $c = $this->container([
+                'wipView' => $wipView,
+                'veilState' => new class {
+                    public function active(): bool { throw new \RuntimeException('veil down'); }
+                    public function hiddenIds(): array { return []; }
+                },
+            ]);
+            $b = new TestBuilder($c);
+            $r = $b->build(7, 1, [], $this->now);
+            self::assertCount(0, $calls, 'WipView must never be called when Veil is unknown or visible projects are empty');
+            self::assertNull($r['values']['agents.wip_flags_count']);
+            self::assertNull($r['values']['agents.flag_stale']);
+        }
+
+        public function testVeilDetectedWithoutServiceFailsClosed(): void {
+            $c = $this->container([
+                'pluginLoader' => new class {
+                    public function getPlugins(): array { return ['Veil' => new \stdClass()]; }
+                },
+            ]);
+            $a = new EcosystemAdapter($c);
+            $status = $a->veilStatus(7);
+            self::assertNull($status['active'], 'Veil detected without veilState must fail closed to null');
+            self::assertSame([], $status['hidden_project_ids']);
+        }
     }
 }

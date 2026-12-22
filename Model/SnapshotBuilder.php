@@ -29,6 +29,30 @@ class SnapshotBuilder extends Base
             $s = $this->container['pipProfileStore'] ?? null;
             if (is_array($s) || $s instanceof \ArrayObject) return (array) $s;
             if (is_object($s) && method_exists($s, 'get')) { $r = $s->get($userId); return is_array($r) ? $r : []; }
+            $pipStore = $this->container['pipStore'] ?? null;
+            if (is_object($pipStore) && method_exists($pipStore, 'getOrCreateProfile')) {
+                $row = $pipStore->getOrCreateProfile($userId);
+                if (is_array($row)) {
+                    $row['momentum_score'] = $row['momentum'] ?? 50.0;
+                    $row['verified_days'] = $row['positive_days'] ?? 0;
+                    if (!isset($row['stage'])) {
+                        $xp = (int) ($row['lifetime_xp'] ?? 0);
+                        $ships = (int) ($row['verified_ships'] ?? 0);
+                        $days = (int) ($row['positive_days'] ?? 0);
+                        $row['stage'] = ($xp >= 2500 && $ships >= 60 && $days >= 30) ? 'steward'
+                            : (($xp >= 900 && $ships >= 20 && $days >= 10) ? 'builder'
+                            : (($xp >= 200 && $ships >= 5 && $days >= 3) ? 'courier' : 'sprout'));
+                    }
+                    $settings = [];
+                    if (is_string($row['settings_json'] ?? null)) {
+                        try { $settings = json_decode($row['settings_json'], true, 8, JSON_THROW_ON_ERROR); } catch (\Throwable) { $settings = []; }
+                    }
+                    $row['state_nudges_enabled'] = is_array($settings) && array_key_exists('nudges_enabled', $settings)
+                        ? (bool) $settings['nudges_enabled']
+                        : true;
+                    return $row;
+                }
+            }
             return [];
         } catch (\Throwable) { return []; }
     }
@@ -84,11 +108,12 @@ class SnapshotBuilder extends Base
         $v['pet.level'] = max(1, (int)$num('level', LedgerMath::levelFor((int)$v['pet.lifetime_xp'])));
         foreach (['bond'=>0,'playful'=>.5,'diligent'=>.5,'sociable'=>.5,'curious'=>.5,'calm'=>.5,'brave'=>.5] as $k => $d) $v["pet.state.$k"] = isset($p["state_$k"]) && is_numeric($p["state_$k"]) ? LedgerMath::clampUnit((float)$p["state_$k"]) : $d;
         foreach (['mode_dwell_s','action_dwell_s','snooze_remaining_s','nudge_wait_s','switches_1h'] as $k) $v["pet.state.$k"] = (int)$num("state_$k", 0);
-        foreach (['away','praised_recent','returned_recent','fed_recent','played_recent','nudges_enabled'] as $k) $v["pet.state.$k"] = (bool)($p["state_$k"] ?? false);
+        foreach (['away','praised_recent','returned_recent','fed_recent','played_recent'] as $k) $v["pet.state.$k"] = (bool)($p["state_$k"] ?? false);
+        $v['pet.state.nudges_enabled'] = array_key_exists('state_nudges_enabled', $p) ? (bool) $p['state_nudges_enabled'] : true;
         $stage = $p['stage'] ?? 'sprout';
         $v['pet.state.stage'] = in_array($stage, ['sprout','courier','builder','steward'], true) ? $stage : 'sprout';
 
-        $bosun = $veilUnknown ? ['enabled'=>false,'healthy'=>false,'has_draft_ready'=>false,'open_findings'=>0,'oldest_overdue_days'=>0.0,'findings'=>[]] : $this->adapter->bosunSummary($userId, $now);
+        $bosun = $this->adapter->bosunSummary($userId, $now, $veilUnknown ? [] : $accessible, $veilUnknown);
         $v['bosun.enabled'] = $bosun['enabled']; $v['bosun.healthy'] = $bosun['healthy'];
         $v['bosun.has_draft_ready'] = $bosun['has_draft_ready']; $v['bosun.open_findings'] = $bosun['open_findings'];
         $v['bosun.oldest_overdue_days'] = $bosun['oldest_overdue_days'];

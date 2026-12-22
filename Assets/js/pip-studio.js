@@ -490,7 +490,9 @@
     var self = this;
     var url = kind === 'dismiss' ? this.config.endpoints.bosun_dismiss : this.config.endpoints.bosun_snooze;
     var uiCtx = isObject(this.livePayload && this.livePayload.ui_context) ? this.livePayload.ui_context : {};
-    var findingId = uiCtx.bosun_finding_id || (isObject(uiCtx.bosun_finding) ? uiCtx.bosun_finding.id : null);
+    var findingId = (isObject(uiCtx.bosun_top_finding) ? uiCtx.bosun_top_finding.finding_id : null)
+      || uiCtx.bosun_finding_id
+      || (isObject(uiCtx.bosun_finding) ? uiCtx.bosun_finding.id : null);
     var payload = findingId ? { finding_id: Number(findingId) } : {};
     return this.postJson(url, payload)
       .then(function () {
@@ -1014,8 +1016,8 @@
     };
 
     if (raw === '' || raw === '{}') {
-      setStatus(true, 'Empty override (uses default rules-v1.json).');
-      return { ok: true, parsed: {} };
+      setStatus(true, 'Empty override (resets to default rules-v1.json).');
+      return { ok: true, reset: true, parsed: null };
     }
 
     if (!root.PipEngine) {
@@ -1023,52 +1025,81 @@
       return { ok: false };
     }
 
+    var mergeRows = function (baseArr, patchArr) {
+      var rows = baseArr.slice();
+      var key = null;
+      for (var r = 0; r < patchArr.length; r++) {
+        var row = patchArr[r];
+        if (!isObject(row)) {
+          throw new Error('Expected row object in list patch');
+        }
+        key = key || (hasOwn(row, 'id') ? 'id' : 'counter');
+        if (typeof row[key] !== 'string') {
+          throw new Error('Row missing string ' + key);
+        }
+        var replaced = false;
+        for (var j = 0; j < rows.length; j++) {
+          if (isObject(rows[j]) && rows[j][key] === row[key]) {
+            rows[j] = row;
+            replaced = true;
+            break;
+          }
+        }
+        if (!replaced) {
+          rows.push(row);
+        }
+      }
+      return rows;
+    };
+
+    var deepMerge = function (baseVal, patchVal) {
+      if (!baseVal || typeof baseVal !== 'object' || !patchVal || typeof patchVal !== 'object') {
+        return patchVal;
+      }
+      if (Array.isArray(baseVal) && Array.isArray(patchVal)) {
+        return mergeRows(baseVal, patchVal);
+      }
+      if (Array.isArray(baseVal) !== Array.isArray(patchVal)) {
+        return patchVal;
+      }
+      var out = Object.assign({}, baseVal);
+      var keys = Object.keys(patchVal);
+      for (var k = 0; k < keys.length; k++) {
+        var name = keys[k];
+        out[name] = hasOwn(out, name) ? deepMerge(out[name], patchVal[name]) : patchVal[name];
+      }
+      return out;
+    };
+
     try {
       var parsed = root.PipEngine.decode(raw);
       if (!this.baseRules) {
         setStatus(false, 'Base rules have not finished loading yet.');
         return { ok: false };
       }
-
-      // Support a partial rule patch (e.g. {policy:{...}}, {modes:[...]}, {actions:[...]}),
-      // a full rules document, a single expansion pack ({schema_version, id, entries}),
-      // or a map of expansion packs keyed by slot id ({scenarios, thoughts, drones, ghost}).
-      if (hasOwn(parsed, 'modes') && hasOwn(parsed, 'parameters')) {
-        root.PipEngine.validateAndAssembleRules(parsed, this.packs);
-        setStatus(true, 'Valid full rules document (schema ' + parsed.schema_version + ').');
-        return { ok: true, parsed: parsed };
+      if (!isObject(parsed) || Array.isArray(parsed)) {
+        throw new Error('Override must be a JSON object of patch sections.');
       }
 
-      if (hasOwn(parsed, 'id') && Array.isArray(parsed.entries)) {
-        var mergedPacks = Object.assign({}, this.packs);
-        mergedPacks[parsed.id] = parsed;
-        root.PipEngine.validateAndAssembleRules(this.baseRules, mergedPacks);
-        setStatus(true, 'Valid expansion pack "' + parsed.id + '" (' + parsed.entries.length + ' entries).');
-        return { ok: true, parsed: parsed };
-      }
-
-      var patchableSections = ['policy', 'modes', 'actions', 'thoughts', 'chemicals', 'memory', 'learning'];
+      var patchableSections = ['policy', 'chemicals', 'memory', 'learning', 'streaks', 'modes', 'actions', 'thoughts', 'evolution', 'drones'];
       var parsedKeys = Object.keys(parsed);
-      var looksLikePatch = parsedKeys.length > 0 && parsedKeys.every(function (k) { return patchableSections.indexOf(k) >= 0; });
-      if (looksLikePatch) {
-        var candidate = JSON.parse(JSON.stringify(this.baseRules));
-        for (var i = 0; i < parsedKeys.length; i++) {
-          var sec = parsedKeys[i];
-          if (isObject(parsed[sec]) && isObject(candidate[sec])) {
-            candidate[sec] = Object.assign({}, candidate[sec], parsed[sec]);
-          } else {
-            candidate[sec] = parsed[sec];
-          }
-        }
-        root.PipEngine.validateAndAssembleRules(candidate, this.packs);
-        setStatus(true, 'Valid rule override patch (' + parsedKeys.join(', ') + ').');
-        return { ok: true, parsed: parsed };
+      if (parsedKeys.length === 0) {
+        setStatus(true, 'Empty override (resets to default rules-v1.json).');
+        return { ok: true, reset: true, parsed: null };
+      }
+      var invalidSections = parsedKeys.filter(function (k) { return patchableSections.indexOf(k) < 0; });
+      if (invalidSections.length > 0) {
+        throw new Error('Read-only or unknown rule section(s): ' + invalidSections.join(', '));
       }
 
-      var candidatePacks = Object.assign({}, this.packs, parsed);
-      root.PipEngine.validateAndAssembleRules(this.baseRules, candidatePacks);
-      setStatus(true, 'Valid rule override packs.');
-      return { ok: true, parsed: parsed };
+      var candidate = JSON.parse(JSON.stringify(this.baseRules));
+      for (var i = 0; i < parsedKeys.length; i++) {
+        var sec = parsedKeys[i];
+        candidate[sec] = deepMerge(candidate[sec], parsed[sec]);
+      }
+      root.PipEngine.validateAndAssembleRules(candidate, this.packs);
+      setStatus(true, 'Valid rule override patch (' + parsedKeys.join(', ') + ').');
+      return { ok: true, reset: false, parsed: parsed };
     } catch (err) {
       var code = err && err.code ? '[' + err.code + '] ' : '';
       setStatus(false, 'Validation failed: ' + code + (err && err.message ? err.message : String(err)));
@@ -1080,6 +1111,10 @@
     var self = this;
     var check = this.validateOverrideEditor();
     if (!check.ok) {
+      return;
+    }
+    if (check.reset) {
+      this.resetRuleOverrides();
       return;
     }
     var rulesObj = isObject(check.parsed) ? check.parsed : {};

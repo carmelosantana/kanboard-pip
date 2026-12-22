@@ -1,6 +1,6 @@
 <?php
 
-if ($this->user->getId() <= 0) {
+if ($this->user->getId() <= 0 || !empty($pip_hidden)) {
     return;
 }
 

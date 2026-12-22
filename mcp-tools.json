@@ -9,7 +9,7 @@
             "profiles": ["full"],
             "annotations": {"readOnlyHint": true},
             "actions": [
-                {"name": "read", "procedure": "petStatus", "params": {"required": [], "optional": []}, "errors": ["unauthorized"]}
+                {"name": "read", "procedure": "petStatus", "params": {"required": [], "optional": []}, "errors": []}
             ]
         },
         {
@@ -19,7 +19,7 @@
             "profiles": ["full"],
             "annotations": {"readOnlyHint": false},
             "actions": [
-                {"name": "send", "procedure": "petInteract", "params": {"required": ["action"], "optional": []}, "errors": ["unknown_action", "unauthorized", "rate_limited"]}
+                {"name": "send", "procedure": "petInteract", "params": {"required": ["gesture"], "optional": []}, "errors": []}
             ]
         }
     ],

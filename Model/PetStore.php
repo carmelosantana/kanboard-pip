@@ -85,14 +85,25 @@ final class PetStore extends Base
         if (array_diff(array_keys($fields), self::PROFILE_FIELDS)) {
             throw new InvalidArgumentException('Unknown or read-only profile field');
         }
+        $current = $this->getOrCreateProfile($userId);
+        $changed = false;
+        foreach ($fields as $key => $val) {
+            if ($key === 'updated_at') {
+                continue;
+            }
+            if ((string) ($current[$key] ?? '') !== (string) $val) {
+                $changed = true;
+                break;
+            }
+        }
+        if (!$changed) {
+            return (int) $current['revision'];
+        }
         $fields += ['updated_at' => time()];
         $set = implode(' = ?, ', array_keys($fields)).' = ?';
         $sql = "UPDATE pip_profiles SET $set, revision = revision + 1 WHERE user_id = ?";
         $params = [...array_values($fields), $userId];
-        if (!$this->query($sql, $params)->rowCount()) {
-            $this->getOrCreateProfile($userId);
-            $this->query($sql, $params);
-        }
+        $this->query($sql, $params);
         return (int) $this->query('SELECT revision FROM pip_profiles WHERE user_id = ?', [$userId])->fetchColumn();
     }
 

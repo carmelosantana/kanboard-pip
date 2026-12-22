@@ -17,12 +17,25 @@ class EcosystemAdapter extends Base
 
     /** @return array{active: bool|null, hidden_project_ids: int[]} */
     public function veilStatus(int $userId): array {
-        $installed = $this->has('veilState') || class_exists('Kanboard\\Plugin\\Veil\\Plugin', false);
-        if (!$installed || $this->svc('veilState') === null) {
-            return $this->has('veilState') ? ['active' => null, 'hidden_project_ids' => []] : ['active' => false, 'hidden_project_ids' => []];
+        $loaded = false;
+        try {
+            $loader = $this->svc('pluginLoader');
+            if (is_object($loader) && method_exists($loader, 'getPlugins')) {
+                $loaded = isset($loader->getPlugins()['Veil']);
+            }
+        } catch (\Throwable) {
+            $loaded = false;
+        }
+        $installed = $loaded || $this->has('veilState') || class_exists('Kanboard\\Plugin\\Veil\\Plugin', false);
+        if (!$installed) {
+            return ['active' => false, 'hidden_project_ids' => []];
+        }
+        $s = $this->svc('veilState');
+        if ($s === null || !is_object($s) || !method_exists($s, 'active') || !method_exists($s, 'hiddenIds')) {
+            // Veil is detected/installed, but its state service cannot be read: fail closed.
+            return ['active' => null, 'hidden_project_ids' => []];
         }
         try {
-            $s = $this->svc('veilState');
             $active = $s->active();
             $hidden = $active ? array_map('intval', (array) $s->hiddenIds()) : [];
             return ['active' => (bool) $active, 'hidden_project_ids' => array_values($hidden)];
@@ -32,8 +45,11 @@ class EcosystemAdapter extends Base
     }
 
     /** @return array{enabled:bool, healthy:bool, has_draft_ready:bool, open_findings:int, oldest_overdue_days:float, findings:list<array{finding_id:int, watch_id:int, task_id:int, due:int}>} */
-    public function bosunSummary(int $userId, int $now): array {
+    public function bosunSummary(int $userId, int $now, ?array $visibleProjectIds = null, bool $veilUnknown = false): array {
         $empty = ['enabled' => false, 'healthy' => false, 'has_draft_ready' => false, 'open_findings' => 0, 'oldest_overdue_days' => 0.0, 'findings' => []];
+        if ($veilUnknown) {
+            return $empty;
+        }
         $b = $this->svc('bosun');
         if ($b === null || !is_object($b) || !method_exists($b, 'inbox')) return $empty;
         try {
@@ -42,6 +58,12 @@ class EcosystemAdapter extends Base
             $findings = []; $draft = false; $oldest = 0.0;
             foreach ((array)($in['watches'] ?? []) as $w) {
                 if (!is_array($w) || !empty($w['paused'])) continue;
+                if ($visibleProjectIds !== null) {
+                    $watchPid = (int) ($w['project_id'] ?? 0);
+                    if ($watchPid <= 0 || !in_array($watchPid, $visibleProjectIds, true)) {
+                        continue;
+                    }
+                }
                 foreach ((array)($w['items'] ?? []) as $it) {
                     if (!is_array($it)) continue;
                     $due = (int)($it['due'] ?? 0);
@@ -65,13 +87,13 @@ class EcosystemAdapter extends Base
             'forward_recent' => null, 'sparring' => null, 'token_activity_band' => null, 'budget_warn95' => null];
         foreach (['stale','blocked','donesubs','merged','unverified','noowner','timemiss','ended','offboard','mismatch'] as $f) $out['flag_' . $f] = null;
 
-        // Agents WIP flags.
+        // Agents WIP flags: skip completely when no projects are authorized/visible (never widen [] to null).
         try {
-            if (class_exists('Kanboard\\Plugin\\Agents\\Model\\WipView', false) || $this->has('wipView')) {
+            if ($projectIds !== [] && (class_exists('Kanboard\\Plugin\\Agents\\Model\\WipView', false) || $this->has('wipView'))) {
                 $view = $this->svc('wipView');
                 if ($view === null && class_exists('Kanboard\\Plugin\\Agents\\Model\\WipView')) $view = new \Kanboard\Plugin\Agents\Model\WipView($this->container);
                 if (is_object($view) && method_exists($view, 'flags')) {
-                    $env = $view->flags($userId, 'all', $projectIds ?: null, false, null, $now);
+                    $env = $view->flags($userId, 'all', $projectIds, false, null, $now);
                     $sum = is_array($env['summary'] ?? null) ? $env['summary'] : [];
                     $total = 0;
                     foreach (['stale','blocked','donesubs','merged','unverified','noowner','timemiss','ended','offboard','mismatch'] as $f) {
@@ -107,9 +129,23 @@ class EcosystemAdapter extends Base
                 $out['online_count'] = $online;
             }
         } catch (\Throwable) { /* keep null */ }
-        // Pet-sit: at most 7200s online company per UTC day.
+        // Pet-sit: at most 7200s online company per UTC day (plus durable MCP gesture count).
         $sit = $this->svc('pipPetSitSeconds');
-        if (is_numeric($sit)) $out['pet_sit_remaining'] = LedgerMath::clampUnit(1 - max(0.0, (float) $sit) / 7200);
+        if (is_numeric($sit)) {
+            $out['pet_sit_remaining'] = LedgerMath::clampUnit(1 - max(0.0, (float) $sit) / 7200);
+        } else {
+            try {
+                $pipStore = $this->svc('pipStore');
+                if (is_object($pipStore) && method_exists($pipStore, 'agentInteractionsToday')) {
+                    $utcDayStart = intdiv($now, 86400) * 86400;
+                    $todayCalls = $pipStore->agentInteractionsToday($userId, $utcDayStart);
+                    if ($todayCalls > 0) {
+                        $out['pet_sit_remaining'] = LedgerMath::clampUnit(1 - min(7200.0, $todayCalls * 300.0) / 7200);
+                        $out['mcp_calls_15m'] ??= $todayCalls;
+                    }
+                }
+            } catch (\Throwable) { /* ignore */ }
+        }
 
         // Purser: strictly admin-gated.
         try {
