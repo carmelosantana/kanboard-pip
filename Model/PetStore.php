@@ -236,6 +236,60 @@ final class PetStore extends Base
             WHERE owner_id = ? AND agent_id = ? AND occurred_at >= ?', [$ownerId, $agentId, $since])->fetchColumn();
     }
 
+    /**
+     * Atomically check hourly/daily caps and record one agent gesture.
+     * Locks the owner profile first without a prior SELECT and uses FOR UPDATE
+     * on MySQL/PostgreSQL so REPEATABLE READ snapshots cannot hide committed inserts.
+     */
+    public function tryRecordAgentInteraction(
+        int $ownerId,
+        int $agentId,
+        string $action,
+        int $now,
+        int $maxPerHour,
+        int $maxPerDay
+    ): bool {
+        $pdo = $this->db->getConnection();
+        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $ownTx = !$pdo->inTransaction();
+        if ($ownTx) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $this->lockProfile($ownerId);
+            $daySince = $now - 86400;
+            $hourSince = $now - 3600;
+            $lockClause = ($driver === 'mysql' || $driver === 'pgsql') ? ' FOR UPDATE' : '';
+            $rows = $this->query(
+                'SELECT occurred_at FROM pip_agent_interactions WHERE owner_id = ? AND agent_id = ? AND occurred_at >= ?'.$lockClause,
+                [$ownerId, $agentId, $daySince]
+            )->fetchAll(PDO::FETCH_COLUMN);
+            $dayCount = count($rows);
+            $hourCount = 0;
+            foreach ($rows as $ts) {
+                if ((int) $ts >= $hourSince) {
+                    ++$hourCount;
+                }
+            }
+            if ($hourCount >= $maxPerHour || $dayCount >= $maxPerDay) {
+                if ($ownTx) {
+                    $pdo->rollBack();
+                }
+                return false;
+            }
+            $recorded = $this->recordAgentInteraction($ownerId, $agentId, $action, $now);
+            if ($ownTx) {
+                $pdo->commit();
+            }
+            return $recorded;
+        } catch (\Throwable $e) {
+            if ($ownTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     public function agentInteractionsToday(int $ownerId, int $utcDayStart): int
     {
         return (int) $this->query('SELECT COUNT(*) FROM pip_agent_interactions
@@ -249,12 +303,21 @@ final class PetStore extends Base
         return $value === null ? null : (int) $value;
     }
 
-    /** Serialize day advancement or rate-limit checks before reading/writing owner state. */
+    /** Serialize day advancement or rate-limit checks before any snapshot-creating SELECT. */
     public function lockProfile(int $userId): array
     {
-        $this->getOrCreateProfile($userId);
-        $this->query('UPDATE pip_profiles SET revision = revision WHERE user_id = ?', [$userId]);
-        return $this->getOrCreateProfile($userId);
+        $pdo = $this->db->getConnection();
+        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $updated = $this->query('UPDATE pip_profiles SET revision = revision WHERE user_id = ?', [$userId])->rowCount();
+        if ($updated === 0) {
+            $this->insert('pip_profiles', ['user_id', ...self::PROFILE_FIELDS], [
+                'user_id' => $userId, 'brain_json' => '{}', 'streak_cue_json' => '{}',
+                'settings_json' => '{}', 'updated_at' => time(),
+            ]);
+            $this->query('UPDATE pip_profiles SET revision = revision WHERE user_id = ?', [$userId]);
+        }
+        $lockClause = ($driver === 'mysql' || $driver === 'pgsql') ? ' FOR UPDATE' : '';
+        return $this->query('SELECT * FROM pip_profiles WHERE user_id = ?'.$lockClause, [$userId])->fetch(PDO::FETCH_ASSOC);
     }
 
     /** Return possible starts still open just before the UTC boundary, including later reopens. */

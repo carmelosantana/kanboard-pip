@@ -443,4 +443,14 @@ final class SettlementServiceTest extends TestCase
         self::assertSame(['web', 'api'], array_column($events, 'channel'));
         self::assertTrue(json_decode($events[1]['meta_json'], true)['agent']);
     }
+
+    public function testAtomicAgentInteractionRateLimitAcrossEngines(): void
+    {
+        $now = strtotime('2026-01-06 12:00:00 UTC');
+        for ($i = 0; $i < 6; $i++) {
+            self::assertTrue($this->store->tryRecordAgentInteraction(7, 17, 'pat', $now + $i, 6, 24));
+        }
+        self::assertFalse($this->store->tryRecordAgentInteraction(7, 17, 'pat', $now + 10, 6, 24));
+        self::assertSame(6, $this->store->agentInteractionCountSince(7, 17, $now - 3600));
+    }
 }

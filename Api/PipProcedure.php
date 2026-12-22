@@ -94,35 +94,12 @@ class PipProcedure extends Base
         }
         try {
             $pipStore = $this->container['pipStore'] ?? null;
-            if (is_object($pipStore) && method_exists($pipStore, 'agentInteractionCountSince') && method_exists($pipStore, 'recordAgentInteraction')) {
-                $pdo = isset($this->container['db']) ? $this->container['db']->getConnection() : null;
-                $ownTx = $pdo instanceof \PDO && !$pdo->inTransaction();
-                if ($ownTx) {
-                    $pdo->beginTransaction();
+            if (is_object($pipStore) && method_exists($pipStore, 'tryRecordAgentInteraction')) {
+                $allowed = $pipStore->tryRecordAgentInteraction($ownerId, $uid, $gesture, $now, self::MAX_PER_HOUR, self::MAX_PER_DAY);
+                if (!$allowed) {
+                    return ['ok' => false, 'error' => 'rate_limited'];
                 }
-                try {
-                    if (method_exists($pipStore, 'lockProfile')) {
-                        $pipStore->lockProfile($ownerId);
-                    }
-                    $hour = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 3600);
-                    $day = $pipStore->agentInteractionCountSince($ownerId, $uid, $now - 86400);
-                    if ($hour >= self::MAX_PER_HOUR || $day >= self::MAX_PER_DAY) {
-                        if ($ownTx) {
-                            $pdo->rollBack();
-                        }
-                        return ['ok' => false, 'error' => 'rate_limited'];
-                    }
-                    $pipStore->recordAgentInteraction($ownerId, $uid, $gesture, $now);
-                    if ($ownTx) {
-                        $pdo->commit();
-                    }
-                    return ['ok' => true, 'action' => $gesture, 'xp_delta' => 0];
-                } catch (\Throwable $e) {
-                    if ($ownTx && $pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    throw $e;
-                }
+                return ['ok' => true, 'action' => $gesture, 'xp_delta' => 0];
             }
         } catch (\Throwable) {
             return ['ok' => false, 'error' => 'rate_limited'];
