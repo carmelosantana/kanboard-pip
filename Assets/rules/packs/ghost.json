@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "id": "ghost",
+  "entries": [
+    {"id": "ghost.perch_card.knock_stale", "behavior": "perch_card", "when": {"and": [{"===": [{"var": "board.current.has_stale_target"}, true]}, {"or": [{">=": [{"var": "board.current.oldest_wip_days"}, 3]}, {">=": [{"var": "board.global.oldest_wip_days"}, 3]}]}]}, "waypoints": [[0.5, 0], [0.2, 0], [0.04, 0], [0.1, 0], [0.04, 0], [0.1, 0], [0.04, 0]]},
+    {"id": "ghost.perch_card.pace_ancient", "behavior": "perch_card", "when": {"and": [{"===": [{"var": "board.current.has_stale_target"}, true]}, {">=": [{"var": "board.current.oldest_wip_days"}, 7]}]}, "waypoints": [[0.04, 0], [0.5, 0], [0.96, 0], [0.5, 0], [0.04, 0], [0.04, 0.2], [0.04, 0]]},
+    {"id": "ghost.perch_card.wait_snoozed", "behavior": "perch_card", "when": {"and": [{"===": [{"var": "board.current.has_stale_target"}, true]}, {">": [{"var": "pet.state.snooze_remaining_s"}, 0]}]}, "waypoints": [[0.9, 0]]},
+    {"id": "ghost.perch_card.hop_shipped", "behavior": "perch_card", "when": {"===": [{"var": "momentum.verified_ship_recent"}, true]}, "waypoints": [[0.5, 0], [0.35, 0], [0.65, 0], [0.5, 0]]},
+    {"id": "ghost.perch_card.welcome_edge", "behavior": "perch_card", "when": {"===": [{"var": "pet.state.returned_recent"}, true]}, "waypoints": [[0.5, 0], [0.08, 0], [0.08, 0.12], [0.08, 0]]},
+    {"id": "ghost.perch_card.night_lamp_corner", "behavior": "perch_card", "when": {"and": [{"===": [{"var": "timeblock.in_focus"}, true]}, {"===": [{"var": "time.is_night"}, true]}]}, "waypoints": [[0.92, 0]]},
+    {"id": "ghost.perch_card.polish_sweep", "behavior": "perch_card", "when": {"and": [{">": [{"var": "pet.verified_ships"}, 0]}, {">=": [{"var": "momentum.score"}, 50]}]}, "waypoints": [[0.1, 0], [0.3, 0], [0.5, 0], [0.7, 0], [0.9, 0], [0.7, 0], [0.5, 0], [0.3, 0]]},
+    {"id": "ghost.perch_card.nest_tuck", "behavior": "perch_card", "when": {">": [{"var": "pet.chem.tension"}, 0.2]}, "waypoints": [[0.85, 0], [0.9, 0], [0.85, 0]]},
+    {"id": "ghost.perch_card.default", "behavior": "perch_card", "when": true, "waypoints": [[0.5, 0]]},
+
+    {"id": "ghost.patrol_column.wip_over_limit", "behavior": "patrol_column", "when": {">=": [{"var": "board.current.wip_limit_ratio"}, 1]}, "waypoints": [[0.05, 0], [0.25, 0], [0.25, 0.15], [0.25, 0], [0.5, 0], [0.5, 0.15], [0.5, 0], [0.75, 0], [0.75, 0.15], [0.75, 0], [0.95, 0]]},
+    {"id": "ghost.patrol_column.pressure_pace", "behavior": "patrol_column", "when": {"or": [{">=": [{"var": "board.current.pressure"}, 0.65]}, {">=": [{"var": "board.global.pressure"}, 0.65]}, {">=": [{"var": "board.global.net_inflow"}, 3]}]}, "waypoints": [[0.05, 0], [0.95, 0], [0.05, 0], [0.95, 0]]},
+    {"id": "ghost.patrol_column.skew_lean", "behavior": "patrol_column", "when": {">=": [{"var": "board.current.column_skew"}, 0.6]}, "waypoints": [[0.5, 0], [0.95, 0], [0.95, 0.25], [0.95, 0]]},
+    {"id": "ghost.patrol_column.proud_strut", "behavior": "patrol_column", "when": {"and": [{">": [{"var": "pet.verified_ships"}, 0]}, {">=": [{"var": "momentum.score"}, 50]}]}, "waypoints": [[0.1, 0], [0.1, 0], [0.5, 0], [0.9, 0], [0.9, 0], [0.5, 0]]},
+    {"id": "ghost.patrol_column.follow_drone", "behavior": "patrol_column", "when": {"and": [{"===": [{"var": "pet.state.away"}, true]}, {">": [{"var": "agents.online_count"}, 0]}]}, "waypoints": [[0.2, 0], [0.4, 0], [0.6, 0], [0.8, 0], [0.6, 0], [0.4, 0]]},
+    {"id": "ghost.patrol_column.default", "behavior": "patrol_column", "when": true, "waypoints": [[0.15, 0], [0.85, 0]]},
+
+    {"id": "ghost.inspect_blocked.peer_over", "behavior": "inspect_blocked", "when": {"===": [{"var": "board.current.has_blocked_target"}, true]}, "waypoints": [[0.2, 0], [0.5, 0], [0.5, 0.25], [0.4, 0.25], [0.6, 0.25], [0.5, 0]]},
+    {"id": "ghost.inspect_blocked.trace_chain", "behavior": "inspect_blocked", "when": {"and": [{"===": [{"var": "board.current.has_blocked_target"}, true]}, {">": [{"var": "deps.blocker_chains"}, 1]}]}, "waypoints": [[0.1, 0], [0.1, 0.3], [0.1, 0], [0.5, 0], [0.5, 0.3], [0.5, 0], [0.9, 0], [0.9, 0.3], [0.9, 0]]},
+    {"id": "ghost.inspect_blocked.agent_barrier", "behavior": "inspect_blocked", "when": {">": [{"var": "agents.flag_blocked"}, 0]}, "waypoints": [[0.9, 0], [0.96, 0], [0.96, 0.2], [0.96, 0], [0.9, 0]]},
+    {"id": "ghost.inspect_blocked.cobweb_corner", "behavior": "inspect_blocked", "when": {">": [{"var": "agents.flag_stale"}, 0]}, "waypoints": [[0.04, 0], [0.04, 0.2], [0.04, 0], [0.12, 0]]},
+    {"id": "ghost.inspect_blocked.worried_pace", "behavior": "inspect_blocked", "when": {"and": [{"===": [{"var": "board.current.has_blocked_target"}, true]}, {">": [{"var": "pet.chem.tension"}, 0.3]}]}, "waypoints": [[0.35, 0], [0.65, 0], [0.35, 0], [0.5, 0], [0.5, 0.2], [0.5, 0]]},
+    {"id": "ghost.inspect_blocked.default", "behavior": "inspect_blocked", "when": true, "waypoints": [[0.5, 0], [0.5, 0.2], [0.5, 0]]},
+
+    {"id": "ghost.carry_parcel.deliver_shipped", "behavior": "carry_parcel", "when": {"and": [{"===": [{"var": "board.current.has_ship_target"}, true]}, {"===": [{"var": "momentum.verified_ship_recent"}, true]}]}, "waypoints": [[0.96, 0], [0.75, 0], [0.5, 0], [0.5, 0.1], [0.5, 0], [0.3, 0]]},
+    {"id": "ghost.carry_parcel.agent_handoff", "behavior": "carry_parcel", "when": {"and": [{"===": [{"var": "board.current.has_ship_target"}, true]}, {"===": [{"var": "agents.parcel_recent"}, true]}]}, "waypoints": [[0.04, 0], [0.3, 0], [0.5, 0], [0.5, 0.1], [0.5, 0], [0.7, 0]]},
+    {"id": "ghost.carry_parcel.stack_three", "behavior": "carry_parcel", "when": {"and": [{"===": [{"var": "board.current.has_ship_target"}, true]}, {">=": [{"var": "agents.recent_shipped_parcels"}, 3]}]}, "waypoints": [[0.96, 0], [0.25, 0], [0.25, 0.1], [0.25, 0], [0.5, 0], [0.5, 0.1], [0.5, 0], [0.75, 0], [0.75, 0.1], [0.75, 0]]},
+    {"id": "ghost.carry_parcel.toss_with_drone", "behavior": "carry_parcel", "when": {"and": [{"===": [{"var": "pet.state.away"}, true]}, {">": [{"var": "agents.online_count"}, 0]}, {">": [{"var": "agents.pet_sit_remaining"}, 0]}]}, "waypoints": [[0.3, 0], [0.45, 0], [0.3, 0], [0.45, 0]]},
+    {"id": "ghost.carry_parcel.default", "behavior": "carry_parcel", "when": true, "waypoints": [[0.9, 0], [0.5, 0], [0.5, 0.1], [0.5, 0]]},
+
+    {"id": "ghost.stay.curl_empty_board", "behavior": "stay", "when": {"===": [{"var": "board.current.open_tasks"}, 0]}, "waypoints": [[0.82, 0]]},
+    {"id": "ghost.stay.curl_long_rest", "behavior": "stay", "when": {"or": [{">=": [{"var": "board.global.idle_hours"}, 24]}, {"and": [{"===": [{"var": "time.is_weekend"}, true]}, {">=": [{"var": "board.global.idle_hours"}, 12]}]}]}, "waypoints": [[0.88, 0]]},
+    {"id": "ghost.stay.lantern_peer_out", "behavior": "stay", "when": {"and": [{"===": [{"var": "bosun.enabled"}, true]}, {"===": [{"var": "bosun.healthy"}, true]}, {">": [{"var": "bosun.open_findings"}, 0]}, {">": [{"var": "bosun.oldest_overdue_days"}, 0]}]}, "waypoints": [[0.06, 0.3], [0.12, 0], [0.12, 0], [0.06, 0.3]]},
+    {"id": "ghost.stay.focus_still", "behavior": "stay", "when": {"===": [{"var": "timeblock.in_focus"}, true]}, "waypoints": [[0.94, 0]]},
+    {"id": "ghost.stay.rain_huddle", "behavior": "stay", "when": {"===": [{"var": "weather.condition"}, "rain"]}, "waypoints": [[0.08, 0.15]]},
+    {"id": "ghost.stay.default", "behavior": "stay", "when": true, "waypoints": [[0.5, 0]]}
+  ]
+}

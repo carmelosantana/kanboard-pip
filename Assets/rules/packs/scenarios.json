@@ -1,0 +1,1284 @@
+{
+  "schema_version": "1.0.0",
+  "id": "scenarios",
+  "entries": [
+    {
+      "id": "scenarios.agent_20_swarm_blocked_flags",
+      "mode": "blocked",
+      "facts": {
+        "agents.enrolled": 20,
+        "agents.online_count": 16,
+        "agents.running_count": 11,
+        "agents.leases_live": 14,
+        "agents.flag_blocked": 3,
+        "agents.flag_stale": 2,
+        "agents.wip_flags_count": 5,
+        "board.global.pressure": 0.48,
+        "board.global.net_inflow": 1.2,
+        "board.current.has_blocked_target": true,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.agent_20_swarm_pet_sit_active",
+      "mode": "pet_sit",
+      "facts": {
+        "agents.enrolled": 20,
+        "agents.online_count": 14,
+        "agents.running_count": 9,
+        "agents.pet_sit_remaining": 0.65,
+        "pet.state.away": true,
+        "client.visibility": "hidden",
+        "client.focused": false,
+        "client.input_idle_s": 1800,
+        "board.global.idle_hours": 1.5,
+        "board.global.pressure": 0.35
+      }
+    },
+    {
+      "id": "scenarios.agent_20_swarm_pet_sit_exhausted",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 20,
+        "agents.online_count": 15,
+        "agents.running_count": 10,
+        "agents.pet_sit_remaining": 0,
+        "pet.state.away": true,
+        "client.visibility": "hidden",
+        "client.input_idle_s": 9600,
+        "board.global.idle_hours": 3,
+        "board.global.pressure": 0.4
+      }
+    },
+    {
+      "id": "scenarios.agent_20_swarm_pressure_surge",
+      "mode": "pressure",
+      "facts": {
+        "agents.enrolled": 20,
+        "agents.online_count": 20,
+        "agents.running_count": 18,
+        "agents.moves_1h": 64,
+        "agents.mcp_calls_15m": 420,
+        "board.global.open_tasks": 185,
+        "board.global.in_progress": 34,
+        "board.global.wip_limit_ratio": 2.4,
+        "board.global.net_inflow": 6.5,
+        "board.global.pressure": 0.88,
+        "board.current.pressure": 0.82
+      }
+    },
+    {
+      "id": "scenarios.agent_20_swarm_steady_ci_sparks",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 20,
+        "agents.online_count": 18,
+        "agents.running_count": 12,
+        "agents.leases_live": 12,
+        "agents.ci_failures_today": 3,
+        "agents.mcp_calls_15m": 290,
+        "agents.mcp_error_rate_1h": 0.08,
+        "agents.closes_today": 14,
+        "board.global.pressure": 0.42,
+        "board.global.net_inflow": 0.5,
+        "momentum.score": 76
+      }
+    },
+    {
+      "id": "scenarios.agent_5_swarm_inbox_mail",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 5,
+        "agents.online_count": 4,
+        "agents.running_count": 2,
+        "agents.inbox_unacked": 3,
+        "pet.state.nudges_enabled": true,
+        "pet.state.away": false,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false,
+        "timeblock.in_focus": false,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.agent_5_swarm_parcel_delivery",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 5,
+        "agents.online_count": 5,
+        "agents.running_count": 3,
+        "agents.parcel_recent": true,
+        "agents.recent_shipped_parcels": 4,
+        "board.current.has_ship_target": true,
+        "board.current.ci_state": "success",
+        "momentum.score": 68,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.agent_5_swarm_sparring",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 5,
+        "agents.online_count": 5,
+        "agents.running_count": 4,
+        "agents.sparring": true,
+        "agents.forward_recent": true,
+        "agents.moves_1h": 18,
+        "momentum.score": 61,
+        "board.global.pressure": 0.3
+      }
+    },
+    {
+      "id": "scenarios.agent_5_swarm_steady",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 5,
+        "agents.online_count": 5,
+        "agents.running_count": 3,
+        "agents.leases_live": 4,
+        "agents.moves_1h": 11,
+        "agents.closes_today": 4,
+        "board.global.open_tasks": 38,
+        "board.global.in_progress": 6,
+        "board.global.pressure": 0.34,
+        "momentum.score": 64
+      }
+    },
+    {
+      "id": "scenarios.agent_offline_with_parcel_recent",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 3,
+        "agents.online_count": 0,
+        "agents.parcel_recent": true,
+        "agents.recent_shipped_parcels": 1,
+        "board.global.pressure": 0.2
+      }
+    },
+    {
+      "id": "scenarios.agent_pet_sit_almost_empty",
+      "mode": "pet_sit",
+      "facts": {
+        "agents.enrolled": 4,
+        "agents.online_count": 2,
+        "agents.running_count": 1,
+        "agents.pet_sit_remaining": 0.04,
+        "pet.state.away": true,
+        "board.global.idle_hours": 2,
+        "client.visibility": "hidden"
+      }
+    },
+    {
+      "id": "scenarios.agent_pet_sit_no_agents_online",
+      "mode": "idle",
+      "facts": {
+        "agents.enrolled": 4,
+        "agents.online_count": 0,
+        "agents.pet_sit_remaining": 1,
+        "pet.state.away": true,
+        "board.global.idle_hours": 2,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.agent_present_not_pet_sit",
+      "mode": "crew",
+      "facts": {
+        "agents.enrolled": 4,
+        "agents.online_count": 3,
+        "agents.pet_sit_remaining": 0.9,
+        "pet.state.away": false,
+        "client.visibility": "visible",
+        "client.focused": true
+      }
+    },
+    {
+      "id": "scenarios.agent_stale_flag_only",
+      "mode": "blocked",
+      "facts": {
+        "agents.enrolled": 5,
+        "agents.online_count": 2,
+        "agents.flag_blocked": 0,
+        "agents.flag_stale": 2,
+        "deps.blocked_count": 0,
+        "board.global.pressure": 0.28
+      }
+    },
+    {
+      "id": "scenarios.backlog_bloat_borderline_below",
+      "mode": "proud",
+      "facts": {
+        "board.global.backlog": 240,
+        "board.global.open_tasks": 260,
+        "board.global.net_inflow": 2.95,
+        "board.global.pressure": 0.64,
+        "board.current.pressure": 0.62,
+        "pet.verified_ships": 8,
+        "momentum.score": 55
+      }
+    },
+    {
+      "id": "scenarios.backlog_bloat_current_board_only",
+      "mode": "pressure",
+      "facts": {
+        "board.global.open_tasks": 42,
+        "board.global.pressure": 0.35,
+        "board.global.net_inflow": 0.8,
+        "board.current.open_tasks": 28,
+        "board.current.backlog": 20,
+        "board.current.pressure": 0.69,
+        "board.current.wip_limit_ratio": 1.6,
+        "board.current.has_perch": true
+      }
+    },
+    {
+      "id": "scenarios.backlog_bloat_exact_net_inflow_3",
+      "mode": "pressure",
+      "facts": {
+        "board.global.backlog": 95,
+        "board.global.arrivals_7d": 28,
+        "board.global.departures_7d": 7,
+        "board.global.net_inflow": 3,
+        "board.global.pressure": 0.48,
+        "board.current.pressure": 0.4
+      }
+    },
+    {
+      "id": "scenarios.backlog_bloat_exact_pressure_065",
+      "mode": "pressure",
+      "facts": {
+        "board.global.backlog": 150,
+        "board.global.pressure": 0.65,
+        "board.global.net_inflow": 1.5,
+        "board.current.pressure": 0.4
+      }
+    },
+    {
+      "id": "scenarios.backlog_bloat_massive_calm_flow",
+      "mode": "idle",
+      "facts": {
+        "board.global.backlog": 500,
+        "board.global.open_tasks": 512,
+        "board.global.arrivals_7d": 7,
+        "board.global.departures_7d": 7,
+        "board.global.net_inflow": 0,
+        "board.global.pressure": 0.25,
+        "board.global.oldest_wip_days": 1.5,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.bosun_active_draft_ready",
+      "mode": "watch",
+      "facts": {
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 3,
+        "bosun.oldest_overdue_days": 2.5,
+        "bosun.has_draft_ready": true,
+        "veil.active": false,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.bosun_active_overdue_beats_pressure",
+      "mode": "watch",
+      "facts": {
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 1,
+        "bosun.oldest_overdue_days": 0.5,
+        "board.global.pressure": 0.92,
+        "board.global.net_inflow": 8,
+        "deps.blocked_count": 4
+      }
+    },
+    {
+      "id": "scenarios.bosun_no_binding",
+      "mode": "proud",
+      "facts": {
+        "bosun.enabled": false,
+        "bosun.healthy": false,
+        "bosun.open_findings": 0,
+        "bosun.oldest_overdue_days": 0,
+        "bosun.has_draft_ready": false,
+        "pet.verified_ships": 5,
+        "momentum.score": 62
+      }
+    },
+    {
+      "id": "scenarios.bosun_open_findings_not_overdue",
+      "mode": "proud",
+      "facts": {
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 4,
+        "bosun.oldest_overdue_days": 0,
+        "bosun.has_draft_ready": true,
+        "pet.verified_ships": 4,
+        "momentum.score": 58
+      }
+    },
+    {
+      "id": "scenarios.bosun_overridden_by_recover",
+      "mode": "recover",
+      "facts": {
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 5,
+        "bosun.oldest_overdue_days": 6,
+        "pet.thoughts.stress_short": 0.89,
+        "pet.thoughts.stress_long": 0.74,
+        "pet.chem.tension": 0.8
+      }
+    },
+    {
+      "id": "scenarios.bosun_unhealthy_with_stale_counts",
+      "mode": "idle",
+      "facts": {
+        "bosun.enabled": true,
+        "bosun.healthy": false,
+        "bosun.open_findings": 0,
+        "bosun.oldest_overdue_days": 0,
+        "bosun.has_draft_ready": false,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.cadence_completed_zero_due",
+      "mode": "proud",
+      "facts": {
+        "cadence.due_checkins": 0,
+        "cadence.completed_today": 2,
+        "pet.verified_ships": 4,
+        "momentum.score": 65
+      }
+    },
+    {
+      "id": "scenarios.cadence_due_checkins_nudge_ready",
+      "mode": "checkin",
+      "facts": {
+        "cadence.due_checkins": 2,
+        "cadence.completed_today": 1,
+        "streak.at_risk": false,
+        "streak.tidy_at_risk": false,
+        "pet.state.nudges_enabled": true,
+        "pet.state.away": false,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false,
+        "timeblock.in_focus": false,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.cadence_due_overridden_by_poke",
+      "mode": "poke",
+      "facts": {
+        "cadence.due_checkins": 3,
+        "board.current.oldest_wip_days": 4.2,
+        "board.current.has_stale_target": true,
+        "pet.state.snooze_remaining_s": 0
+      }
+    },
+    {
+      "id": "scenarios.care_both_energy_and_fuel_low",
+      "mode": "care",
+      "facts": {
+        "pet.chem.energy": 0.18,
+        "pet.chem.fuel": 0.21,
+        "pet.thoughts.mood": 0.42,
+        "time.since_feed_s": 54000,
+        "pet.verified_ships": 10,
+        "momentum.score": 70
+      }
+    },
+    {
+      "id": "scenarios.care_energy_borderline_above",
+      "mode": "proud",
+      "facts": {
+        "pet.chem.energy": 0.35,
+        "pet.chem.fuel": 0.35,
+        "pet.verified_ships": 4,
+        "momentum.score": 55
+      }
+    },
+    {
+      "id": "scenarios.care_low_energy_only",
+      "mode": "care",
+      "facts": {
+        "pet.chem.energy": 0.29,
+        "pet.chem.fuel": 0.72,
+        "weather.condition": "snow",
+        "weather.is_night": true,
+        "weather.temp_band": "cold"
+      }
+    },
+    {
+      "id": "scenarios.care_low_fuel_only",
+      "mode": "care",
+      "facts": {
+        "pet.chem.energy": 0.68,
+        "pet.chem.fuel": 0.22,
+        "time.since_feed_s": 64800
+      }
+    },
+    {
+      "id": "scenarios.celebrate_praise_beats_spoof",
+      "mode": "celebrate",
+      "facts": {
+        "pet.state.praised_recent": true,
+        "momentum.spoof_recent": true,
+        "momentum.rapid_closes_2h": 7,
+        "pet.state.bond": 0.42
+      }
+    },
+    {
+      "id": "scenarios.celebrate_ship_beats_all_lower_modes",
+      "mode": "celebrate",
+      "facts": {
+        "momentum.verified_ship_recent": true,
+        "momentum.spoof_recent": true,
+        "streak.lost_recent": true,
+        "timeblock.in_focus": true,
+        "board.global.idle_hours": 30,
+        "pet.thoughts.stress_short": 0.9,
+        "pet.thoughts.stress_long": 0.8,
+        "board.global.pressure": 0.95
+      }
+    },
+    {
+      "id": "scenarios.celebrate_ship_with_streak_milestone",
+      "mode": "celebrate",
+      "facts": {
+        "momentum.verified_ship_recent": true,
+        "momentum.verified_today": 2,
+        "streak.milestone": true,
+        "pet.streak_days": 30,
+        "pet.tidy_streak": 14,
+        "pet.verified_ships": 42,
+        "pet.lifetime_xp": 980,
+        "pet.level": 4,
+        "pet.state.stage": "steward",
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.celebrate_simultaneous_ship_and_spoof",
+      "mode": "celebrate",
+      "facts": {
+        "momentum.verified_ship_recent": true,
+        "momentum.spoof_recent": true,
+        "momentum.burst_flag": true,
+        "momentum.rapid_closes_2h": 9,
+        "momentum.verified_today": 1,
+        "momentum.excluded_today": 6,
+        "momentum.score": 56
+      }
+    },
+    {
+      "id": "scenarios.deps_blocked_chain_multi",
+      "mode": "blocked",
+      "facts": {
+        "deps.blocked_count": 6,
+        "deps.blocker_chains": 3,
+        "board.current.blocked_count": 4,
+        "board.current.has_blocked_target": true,
+        "board.global.pressure": 0.42,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.deps_blocked_overridden_by_pressure",
+      "mode": "pressure",
+      "facts": {
+        "deps.blocked_count": 4,
+        "deps.blocker_chains": 2,
+        "agents.flag_blocked": 2,
+        "board.global.pressure": 0.78,
+        "board.global.net_inflow": 4
+      }
+    },
+    {
+      "id": "scenarios.deps_blocked_single_chain",
+      "mode": "blocked",
+      "facts": {
+        "deps.blocked_count": 1,
+        "deps.blocker_chains": 1,
+        "agents.online_count": 0,
+        "board.global.pressure": 0.3
+      }
+    },
+    {
+      "id": "scenarios.evolution_builder_threshold",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 6,
+        "pet.verified_days": 4,
+        "pet.tidy_days": 2,
+        "pet.lifetime_xp": 200,
+        "pet.level": 2,
+        "pet.state.stage": "builder",
+        "momentum.score": 60,
+        "board.global.pressure": 0.25
+      }
+    },
+    {
+      "id": "scenarios.evolution_courier_threshold",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 3,
+        "pet.verified_days": 2,
+        "pet.tidy_days": 1,
+        "pet.lifetime_xp": 120,
+        "pet.level": 2,
+        "pet.state.stage": "courier",
+        "momentum.score": 54,
+        "board.global.pressure": 0.2
+      }
+    },
+    {
+      "id": "scenarios.evolution_sprout_early",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 2,
+        "pet.verified_days": 1,
+        "pet.tidy_days": 1,
+        "pet.lifetime_xp": 75,
+        "pet.level": 1,
+        "pet.state.stage": "sprout",
+        "momentum.score": 52,
+        "board.global.pressure": 0.15
+      }
+    },
+    {
+      "id": "scenarios.evolution_steward_missing_tidy_days",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 25,
+        "pet.verified_days": 12,
+        "pet.tidy_days": 4,
+        "pet.lifetime_xp": 620,
+        "pet.level": 3,
+        "pet.state.stage": "builder",
+        "momentum.score": 71
+      }
+    },
+    {
+      "id": "scenarios.evolution_steward_threshold",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 20,
+        "pet.verified_days": 10,
+        "pet.tidy_days": 5,
+        "pet.lifetime_xp": 500,
+        "pet.level": 3,
+        "pet.state.stage": "steward",
+        "pet.independent_ships": 12,
+        "momentum.score": 78,
+        "pet.state.bond": 0.65
+      }
+    },
+    {
+      "id": "scenarios.focus_daytime_dnd",
+      "mode": "focus",
+      "facts": {
+        "timeblock.in_focus": true,
+        "time.is_night": false,
+        "time.work_hours": true,
+        "time.hour": 10,
+        "time.weekday": 2,
+        "board.current.timer_running": true,
+        "board.global.pressure": 0.85,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true
+      }
+    },
+    {
+      "id": "scenarios.focus_late_night_rain",
+      "mode": "focus",
+      "facts": {
+        "timeblock.in_focus": true,
+        "time.is_night": true,
+        "time.hour": 23,
+        "weather.condition": "rain",
+        "weather.is_night": true,
+        "weather.temp_band": "cool",
+        "board.current.timer_running": true
+      }
+    },
+    {
+      "id": "scenarios.focus_overridden_by_reset",
+      "mode": "reset",
+      "facts": {
+        "timeblock.in_focus": true,
+        "streak.lost_recent": true,
+        "pet.streak_days": 0,
+        "pet.lifetime_xp": 310
+      }
+    },
+    {
+      "id": "scenarios.focus_overridden_by_skeptical",
+      "mode": "skeptical",
+      "facts": {
+        "timeblock.in_focus": true,
+        "momentum.spoof_recent": true,
+        "momentum.burst_flag": true,
+        "momentum.rapid_closes_2h": 6
+      }
+    },
+    {
+      "id": "scenarios.focus_overrides_rest_and_recover",
+      "mode": "focus",
+      "facts": {
+        "timeblock.in_focus": true,
+        "board.global.idle_hours": 36,
+        "pet.thoughts.stress_short": 0.9,
+        "pet.thoughts.stress_long": 0.8,
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 3,
+        "bosun.oldest_overdue_days": 5
+      }
+    },
+    {
+      "id": "scenarios.idle_fresh_onboarding",
+      "mode": "idle",
+      "facts": {
+        "board.global.project_count": 1,
+        "board.global.open_tasks": 3,
+        "board.global.pressure": 0.05,
+        "pet.verified_ships": 0,
+        "pet.lifetime_xp": 0,
+        "pet.level": 1,
+        "pet.state.stage": "sprout",
+        "time.work_hours": true,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.idle_low_momentum_with_ships",
+      "mode": "idle",
+      "facts": {
+        "pet.verified_ships": 12,
+        "momentum.score": 41.5,
+        "pet.chem.energy": 0.62,
+        "pet.chem.fuel": 0.58,
+        "board.global.pressure": 0.2
+      }
+    },
+    {
+      "id": "scenarios.idle_low_mood_without_stress_or_care",
+      "mode": "idle",
+      "facts": {
+        "pet.thoughts.mood": 0.22,
+        "pet.thoughts.target": 0.25,
+        "pet.thoughts.stress_short": 0.4,
+        "pet.thoughts.stress_long": 0.3,
+        "pet.chem.energy": 0.55,
+        "pet.chem.fuel": 0.5,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.idle_returning_welcome",
+      "mode": "idle",
+      "facts": {
+        "pet.state.returned_recent": true,
+        "time.since_last_visit_s": 28800,
+        "pet.verified_ships": 0,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "client.user_activation": true
+      }
+    },
+    {
+      "id": "scenarios.mood_high_bond_proud_solo",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 34,
+        "pet.verified_days": 18,
+        "pet.tidy_days": 12,
+        "pet.lifetime_xp": 1150,
+        "pet.level": 4,
+        "pet.state.stage": "steward",
+        "pet.state.bond": 0.92,
+        "pet.thoughts.mood": 0.91,
+        "pet.thoughts.target": 0.92,
+        "pet.chem.pride": 0.88,
+        "pet.chem.calm": 0.85,
+        "pet.memory.short_count": 6,
+        "pet.memory.long_count": 5,
+        "pet.memory.strongest_positive": 0.9,
+        "momentum.score": 89
+      }
+    },
+    {
+      "id": "scenarios.multiboard_current_null_dashboard_calm",
+      "mode": "proud",
+      "facts": {
+        "board.global.project_count": 8,
+        "board.global.open_tasks": 64,
+        "board.global.pressure": 0.32,
+        "board.global.net_inflow": 0.4,
+        "board.global.oldest_wip_days": 1.8,
+        "board.current.open_tasks": null,
+        "board.current.pressure": null,
+        "board.current.oldest_wip_days": null,
+        "board.current.has_perch": null,
+        "pet.verified_ships": 9,
+        "momentum.score": 66
+      }
+    },
+    {
+      "id": "scenarios.multiboard_current_null_global_poke",
+      "mode": "poke",
+      "facts": {
+        "board.global.project_count": 6,
+        "board.global.oldest_wip_days": 4.5,
+        "board.global.pressure": 0.38,
+        "board.current.open_tasks": null,
+        "board.current.oldest_wip_days": null,
+        "board.current.has_stale_target": null,
+        "pet.state.snooze_remaining_s": 0,
+        "client.visibility": "visible",
+        "client.focused": true
+      }
+    },
+    {
+      "id": "scenarios.multiboard_current_null_global_pressure",
+      "mode": "pressure",
+      "facts": {
+        "board.global.project_count": 12,
+        "board.global.open_tasks": 140,
+        "board.global.pressure": 0.74,
+        "board.global.net_inflow": 2.4,
+        "board.current.open_tasks": null,
+        "board.current.pressure": null,
+        "board.current.has_perch": null,
+        "client.visibility": "visible",
+        "client.focused": false
+      }
+    },
+    {
+      "id": "scenarios.multiboard_global_pressured_current_calm",
+      "mode": "pressure",
+      "facts": {
+        "board.global.project_count": 7,
+        "board.global.pressure": 0.72,
+        "board.global.net_inflow": 2.2,
+        "board.current.open_tasks": 4,
+        "board.current.pressure": 0.1,
+        "board.current.net_inflow": -0.5
+      }
+    },
+    {
+      "id": "scenarios.poke_blocked_beats_stale",
+      "mode": "blocked",
+      "facts": {
+        "board.current.oldest_wip_days": 6,
+        "board.current.has_stale_target": true,
+        "deps.blocked_count": 2,
+        "pet.state.snooze_remaining_s": 0
+      }
+    },
+    {
+      "id": "scenarios.poke_current_stale_exact_3d",
+      "mode": "poke",
+      "facts": {
+        "board.current.oldest_wip_days": 3,
+        "board.current.stale_count": 2,
+        "board.current.has_stale_target": true,
+        "board.current.has_perch": true,
+        "pet.state.snooze_remaining_s": 0,
+        "pet.state.nudges_enabled": true,
+        "pet.state.away": false,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false,
+        "timeblock.in_focus": false,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.poke_snoozed_falls_to_crew",
+      "mode": "crew",
+      "facts": {
+        "board.current.oldest_wip_days": 8,
+        "board.global.oldest_wip_days": 8,
+        "pet.state.snooze_remaining_s": 7200,
+        "agents.online_count": 2
+      }
+    },
+    {
+      "id": "scenarios.poke_under_3d_falls_to_proud",
+      "mode": "proud",
+      "facts": {
+        "board.current.oldest_wip_days": 2.95,
+        "board.global.oldest_wip_days": 2.95,
+        "pet.state.snooze_remaining_s": 0,
+        "pet.verified_ships": 5,
+        "momentum.score": 57
+      }
+    },
+    {
+      "id": "scenarios.recover_exact_threshold",
+      "mode": "recover",
+      "facts": {
+        "pet.thoughts.stress_short": 0.85,
+        "pet.thoughts.stress_long": 0.7,
+        "pet.chem.tension": 0.72,
+        "pet.thoughts.mood": 0.24
+      }
+    },
+    {
+      "id": "scenarios.recover_high_long_only_not_recover",
+      "mode": "idle",
+      "facts": {
+        "pet.thoughts.stress_short": 0.6,
+        "pet.thoughts.stress_long": 0.85,
+        "pet.chem.tension": 0.4,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.recover_high_short_only_not_recover",
+      "mode": "idle",
+      "facts": {
+        "pet.thoughts.stress_short": 0.92,
+        "pet.thoughts.stress_long": 0.45,
+        "pet.chem.tension": 0.65,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.recover_severe_breakdown",
+      "mode": "recover",
+      "facts": {
+        "pet.thoughts.stress_short": 0.96,
+        "pet.thoughts.stress_long": 0.88,
+        "pet.chem.tension": 0.92,
+        "pet.chem.calm": 0.12,
+        "pet.thoughts.mood": 0.15,
+        "pet.memory.strongest_negative": 0.85,
+        "board.global.pressure": 0.9
+      }
+    },
+    {
+      "id": "scenarios.rest_weekday_23_9h_not_rest",
+      "mode": "proud",
+      "facts": {
+        "time.is_weekend": false,
+        "time.weekday": 3,
+        "board.global.idle_hours": 23.9,
+        "pet.verified_ships": 4,
+        "momentum.score": 54
+      }
+    },
+    {
+      "id": "scenarios.rest_weekday_24h_exact",
+      "mode": "rest",
+      "facts": {
+        "time.is_weekend": false,
+        "time.weekday": 4,
+        "board.global.idle_hours": 24,
+        "board.global.pressure": 0.82
+      }
+    },
+    {
+      "id": "scenarios.rest_weekend_11_9h_not_rest",
+      "mode": "proud",
+      "facts": {
+        "time.is_weekend": true,
+        "time.weekday": 6,
+        "board.global.idle_hours": 11.9,
+        "pet.verified_ships": 6,
+        "momentum.score": 58
+      }
+    },
+    {
+      "id": "scenarios.rest_weekend_12h_rainy",
+      "mode": "rest",
+      "facts": {
+        "time.is_weekend": true,
+        "time.weekday": 7,
+        "board.global.idle_hours": 12,
+        "weather.condition": "rain",
+        "weather.temp_band": "mild",
+        "weather.is_night": false
+      }
+    },
+    {
+      "id": "scenarios.rest_weekend_overrides_bosun_and_recover",
+      "mode": "rest",
+      "facts": {
+        "time.is_weekend": true,
+        "time.weekday": 6,
+        "board.global.idle_hours": 16,
+        "pet.thoughts.stress_short": 0.9,
+        "pet.thoughts.stress_long": 0.8,
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 3,
+        "bosun.oldest_overdue_days": 4,
+        "board.global.pressure": 0.95
+      }
+    },
+    {
+      "id": "scenarios.skeptical_burst_past_window_falls_through",
+      "mode": "proud",
+      "facts": {
+        "momentum.burst_flag": true,
+        "momentum.spoof_recent": false,
+        "momentum.rapid_closes_2h": 6,
+        "momentum.excluded_today": 6,
+        "pet.verified_ships": 5,
+        "momentum.score": 51
+      }
+    },
+    {
+      "id": "scenarios.skeptical_rapid_create_close_spoof",
+      "mode": "skeptical",
+      "facts": {
+        "momentum.spoof_recent": true,
+        "momentum.burst_flag": true,
+        "momentum.rapid_closes_2h": 5,
+        "momentum.excluded_today": 5,
+        "momentum.closes_today": 5,
+        "momentum.verified_today": 0,
+        "momentum.xp_today": 0,
+        "momentum.score": 44
+      }
+    },
+    {
+      "id": "scenarios.skeptical_repeated_spoof_2h",
+      "mode": "skeptical",
+      "facts": {
+        "momentum.spoof_recent": true,
+        "momentum.burst_flag": true,
+        "momentum.anomaly": true,
+        "momentum.rapid_closes_2h": 24,
+        "momentum.excluded_today": 24,
+        "board.global.pressure": 0.8,
+        "deps.blocked_count": 3
+      }
+    },
+    {
+      "id": "scenarios.solo_steady_borderline_momentum_49_9",
+      "mode": "idle",
+      "facts": {
+        "pet.verified_ships": 5,
+        "momentum.score": 49.9,
+        "board.global.pressure": 0.25,
+        "board.current.oldest_wip_days": 1.2
+      }
+    },
+    {
+      "id": "scenarios.solo_steady_borderline_momentum_50",
+      "mode": "proud",
+      "facts": {
+        "pet.verified_ships": 1,
+        "momentum.score": 50,
+        "board.global.pressure": 0.2,
+        "board.current.oldest_wip_days": 1
+      }
+    },
+    {
+      "id": "scenarios.solo_steady_midweek_flow",
+      "mode": "proud",
+      "facts": {
+        "board.global.open_tasks": 14,
+        "board.global.in_progress": 2,
+        "board.global.arrivals_7d": 10,
+        "board.global.departures_7d": 12,
+        "board.global.net_inflow": -0.28,
+        "board.global.pressure": 0.18,
+        "board.current.subtasks_done_ratio": 0.75,
+        "pet.verified_ships": 11,
+        "pet.verified_days": 7,
+        "pet.streak_days": 5,
+        "pet.tidy_streak": 4,
+        "momentum.score": 74,
+        "time.work_hours": true,
+        "time.weekday": 3,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.streak_2h_loose_thread_tidy_risk",
+      "mode": "checkin",
+      "facts": {
+        "streak.active_window": true,
+        "streak.work_met": true,
+        "streak.tidy_met": false,
+        "streak.at_risk": false,
+        "streak.tidy_at_risk": true,
+        "streak.remaining_s": 3600,
+        "pet.streak_days": 9,
+        "pet.tidy_streak": 6,
+        "momentum.aged_7d": 1
+      }
+    },
+    {
+      "id": "scenarios.streak_2h_loose_thread_work_risk",
+      "mode": "checkin",
+      "facts": {
+        "streak.active_window": true,
+        "streak.work_met": false,
+        "streak.at_risk": true,
+        "streak.remaining_s": 5400,
+        "pet.streak_days": 14,
+        "pet.tidy_streak": 7,
+        "time.hour": 22,
+        "time.weekday": 4
+      }
+    },
+    {
+      "id": "scenarios.vacation_both_streaks_lost_progress_kept",
+      "mode": "reset",
+      "facts": {
+        "streak.lost_recent": true,
+        "streak.tidy_lost_recent": true,
+        "streak.missed_windows": 5,
+        "pet.streak_days": 0,
+        "pet.tidy_streak": 0,
+        "pet.lifetime_xp": 840,
+        "pet.level": 3,
+        "pet.state.stage": "steward",
+        "pet.verified_ships": 28,
+        "pet.state.returned_recent": true
+      }
+    },
+    {
+      "id": "scenarios.vacation_tidy_streak_lost_work_kept",
+      "mode": "reset",
+      "facts": {
+        "streak.lost_recent": false,
+        "streak.tidy_lost_recent": true,
+        "pet.streak_days": 12,
+        "pet.tidy_streak": 0,
+        "pet.lifetime_xp": 420,
+        "pet.level": 3,
+        "pet.state.stage": "builder"
+      }
+    },
+    {
+      "id": "scenarios.vacation_work_streak_lost_only",
+      "mode": "reset",
+      "facts": {
+        "streak.lost_recent": true,
+        "streak.tidy_lost_recent": false,
+        "streak.missed_windows": 2,
+        "pet.streak_days": 0,
+        "pet.lifetime_xp": 260,
+        "pet.level": 2,
+        "pet.state.stage": "builder"
+      }
+    },
+    {
+      "id": "scenarios.veil_active_blocked_safe_copy",
+      "mode": "blocked",
+      "facts": {
+        "veil.active": true,
+        "deps.blocked_count": 3,
+        "deps.blocker_chains": 2,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.veil_active_celebrate_safe_copy",
+      "mode": "celebrate",
+      "facts": {
+        "veil.active": true,
+        "momentum.verified_ship_recent": true,
+        "board.current.has_ship_target": true
+      }
+    },
+    {
+      "id": "scenarios.veil_active_poke_safe_copy",
+      "mode": "poke",
+      "facts": {
+        "veil.active": true,
+        "board.global.oldest_wip_days": 5.5,
+        "board.current.oldest_wip_days": null,
+        "pet.state.snooze_remaining_s": 0,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.veil_active_pressure_safe_copy",
+      "mode": "pressure",
+      "facts": {
+        "veil.active": true,
+        "board.global.pressure": 0.77,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.veil_unknown_fail_closed_crew",
+      "mode": "crew",
+      "facts": {
+        "veil.active": null,
+        "agents.online_count": 3,
+        "agents.inbox_unacked": 2,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.veil_unknown_fail_closed_poke",
+      "mode": "idle",
+      "facts": {
+        "veil.active": null,
+        "board.global.oldest_wip_days": 4,
+        "pet.state.snooze_remaining_s": 0,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.veil_unknown_fail_closed_watch",
+      "mode": "idle",
+      "facts": {
+        "veil.active": null,
+        "bosun.enabled": true,
+        "bosun.healthy": true,
+        "bosun.open_findings": 2,
+        "bosun.oldest_overdue_days": 3,
+        "bosun.has_draft_ready": true,
+        "pet.state.nudges_enabled": true,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.windowsill_fog_night_care",
+      "mode": "care",
+      "facts": {
+        "weather.condition": "fog",
+        "weather.is_night": true,
+        "weather.temp_band": "cool",
+        "time.is_night": true,
+        "time.quiet_hours": true,
+        "pet.chem.energy": 0.25,
+        "pet.chem.fuel": 0.55
+      }
+    },
+    {
+      "id": "scenarios.windowsill_rain_quiet_idle",
+      "mode": "idle",
+      "facts": {
+        "weather.condition": "rain",
+        "weather.is_night": false,
+        "weather.temp_band": "mild",
+        "board.global.pressure": 0.12,
+        "pet.verified_ships": 0
+      }
+    },
+    {
+      "id": "scenarios.windowsill_storm_night_pressure",
+      "mode": "pressure",
+      "facts": {
+        "weather.condition": "storm",
+        "weather.is_night": true,
+        "weather.temp_band": "cold",
+        "time.is_night": true,
+        "time.hour": 22,
+        "board.global.pressure": 0.71,
+        "board.global.wip_limit_ratio": 1.8
+      }
+    },
+    {
+      "id": "scenarios.wip_saturation_nudge_eligible",
+      "mode": "pressure",
+      "facts": {
+        "board.global.in_progress": 18,
+        "board.global.wip_limit_ratio": 2.25,
+        "board.global.pressure": 0.76,
+        "board.current.in_progress": 9,
+        "board.current.wip_limit_ratio": 2.25,
+        "board.current.pressure": 0.74,
+        "board.current.column_skew": 0.65,
+        "pet.state.nudges_enabled": true,
+        "pet.state.away": false,
+        "pet.state.nudge_wait_s": 0,
+        "pet.state.snooze_remaining_s": 0,
+        "client.visibility": "visible",
+        "client.focused": true,
+        "time.quiet_hours": false,
+        "time.is_weekend": false,
+        "timeblock.in_focus": false,
+        "veil.active": false
+      }
+    },
+    {
+      "id": "scenarios.wip_saturation_overridden_by_focus",
+      "mode": "focus",
+      "facts": {
+        "board.global.wip_limit_ratio": 3,
+        "board.global.pressure": 0.89,
+        "timeblock.in_focus": true,
+        "time.is_night": false
+      }
+    },
+    {
+      "id": "scenarios.wip_saturation_overridden_by_rest",
+      "mode": "rest",
+      "facts": {
+        "board.global.wip_limit_ratio": 2.5,
+        "board.global.pressure": 0.84,
+        "board.global.idle_hours": 26,
+        "time.is_weekend": false
+      }
+    },
+    {
+      "id": "scenarios.wip_saturation_with_overdue_tasks",
+      "mode": "pressure",
+      "facts": {
+        "board.global.in_progress": 15,
+        "board.global.wip_limit_ratio": 1.9,
+        "board.global.overdue_count": 7,
+        "board.global.overdue_ratio": 0.35,
+        "board.global.oldest_wip_days": 5.2,
+        "board.global.pressure": 0.81,
+        "board.current.pressure": 0.79,
+        "board.current.high_priority_open": 4
+      }
+    }
+  ]
+}

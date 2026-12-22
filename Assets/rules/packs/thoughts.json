@@ -1,0 +1,246 @@
+{
+  "schema_version": "1.0.0",
+  "id": "thoughts",
+  "entries": [
+    {
+      "id": "thoughts.bare_shelf",
+      "trigger": "rise",
+      "when": {"===": [{"var": "board.global.open_tasks"}, 0]},
+      "mood": 3,
+      "duration_s": 3600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"pride": 0.03}
+    },
+    {
+      "id": "thoughts.checkin_first",
+      "trigger": "rise",
+      "when": {">": [{"var": "cadence.completed_today"}, 0]},
+      "mood": 3,
+      "duration_s": 3600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"pride": 0.04, "social": 0.02}
+    },
+    {
+      "id": "thoughts.checkin_over",
+      "trigger": "fall",
+      "when": {">": [{"var": "cadence.due_checkins"}, 0]},
+      "mood": 2,
+      "duration_s": 1800,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.04}
+    },
+    {
+      "id": "thoughts.checkin_tick",
+      "trigger": "rise",
+      "when": {">": [{"var": "cadence.due_checkins"}, 0]},
+      "mood": -1,
+      "duration_s": 1800,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"tension": 0.01}
+    },
+    {
+      "id": "thoughts.fog_morning",
+      "trigger": "rise",
+      "when": {"===": [{"var": "weather.condition"}, "fog"]},
+      "mood": 1,
+      "duration_s": 5400,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"curiosity": 0.03}
+    },
+    {
+      "id": "thoughts.headphones_on",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "timeblock.in_focus"}, true]}, {"!": [{"===": [{"var": "time.is_night"}, true]}]}]},
+      "mood": 2,
+      "duration_s": 5400,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.05}
+    },
+    {
+      "id": "thoughts.knot_loosened",
+      "trigger": "fall",
+      "when": {">": [{"var": "deps.blocker_chains"}, 0]},
+      "mood": 3,
+      "duration_s": 10800,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.06}
+    },
+    {
+      "id": "thoughts.lantern_cleared",
+      "trigger": "fall",
+      "when": {"and": [{"===": [{"var": "bosun.enabled"}, true]}, {"===": [{"var": "bosun.healthy"}, true]}, {">": [{"var": "bosun.open_findings"}, 0]}, {">": [{"var": "bosun.oldest_overdue_days"}, 0]}]},
+      "mood": 4,
+      "duration_s": 21600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.07}
+    },
+    {
+      "id": "thoughts.lantern_lit",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "bosun.enabled"}, true]}, {"===": [{"var": "bosun.healthy"}, true]}, {">": [{"var": "bosun.open_findings"}, 0]}, {">": [{"var": "bosun.oldest_overdue_days"}, 0]}]},
+      "mood": -1,
+      "duration_s": 5400,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"tension": 0.02}
+    },
+    {
+      "id": "thoughts.loose_thread",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "streak.active_window"}, true]}, {"<": [{"var": "streak.remaining_s"}, 7201]}, {"!": [{"===": [{"var": "streak.work_met"}, true]}]}]},
+      "mood": -1,
+      "duration_s": 900,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"tension": 0.01}
+    },
+    {
+      "id": "thoughts.lost_ribbon",
+      "trigger": "fall",
+      "when": {">": [{"var": "pet.streak_days"}, 0]},
+      "mood": -2,
+      "duration_s": 600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {}
+    },
+    {
+      "id": "thoughts.night_sill",
+      "trigger": "rise",
+      "when": {"===": [{"var": "weather.is_night"}, true]},
+      "mood": 2,
+      "duration_s": 7200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.04}
+    },
+    {
+      "id": "thoughts.rainy_sill",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "weather.condition"}, "rain"]}, {"===": [{"var": "weather.is_night"}, false]}]},
+      "mood": 3,
+      "duration_s": 7200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.06}
+    },
+    {
+      "id": "thoughts.sitter_thanks",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "pet.state.returned_recent"}, true]}, {">": [{"var": "agents.online_count"}, 0]}]},
+      "mood": 5,
+      "duration_s": 3600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"social": 0.03}
+    },
+    {
+      "id": "thoughts.snowfall_hush",
+      "trigger": "rise",
+      "when": {"===": [{"var": "weather.condition"}, "snow"]},
+      "mood": 4,
+      "duration_s": 7200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.08, "curiosity": 0.02}
+    },
+    {
+      "id": "thoughts.storm_watch",
+      "trigger": "rise",
+      "when": {"===": [{"var": "weather.condition"}, "storm"]},
+      "mood": -1,
+      "duration_s": 3600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"tension": 0.02}
+    },
+    {
+      "id": "thoughts.streak_month",
+      "trigger": "rise",
+      "when": {">=": [{"var": "pet.streak_days"}, 30]},
+      "mood": 9,
+      "duration_s": 43200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"pride": 0.12}
+    },
+    {
+      "id": "thoughts.streak_three",
+      "trigger": "rise",
+      "when": {">=": [{"var": "pet.streak_days"}, 3]},
+      "mood": 5,
+      "duration_s": 21600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"pride": 0.06}
+    },
+    {
+      "id": "thoughts.streak_week",
+      "trigger": "rise",
+      "when": {">=": [{"var": "pet.streak_days"}, 7]},
+      "mood": 7,
+      "duration_s": 43200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"pride": 0.09}
+    },
+    {
+      "id": "thoughts.sunny_sill",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "weather.condition"}, "clear"]}, {"===": [{"var": "weather.is_night"}, false]}]},
+      "mood": 3,
+      "duration_s": 7200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"energy": 0.04, "curiosity": 0.02}
+    },
+    {
+      "id": "thoughts.tangled_chains",
+      "trigger": "rise",
+      "when": {">=": [{"var": "deps.blocker_chains"}, 2]},
+      "mood": -2,
+      "duration_s": 3600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"tension": 0.02}
+    },
+    {
+      "id": "thoughts.tidy_loose_thread",
+      "trigger": "rise",
+      "when": {"and": [{"===": [{"var": "streak.active_window"}, true]}, {"<": [{"var": "streak.remaining_s"}, 7201]}, {"!": [{"===": [{"var": "streak.tidy_met"}, true]}]}]},
+      "mood": -1,
+      "duration_s": 900,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {}
+    },
+    {
+      "id": "thoughts.tidy_week",
+      "trigger": "rise",
+      "when": {">=": [{"var": "pet.tidy_streak"}, 7]},
+      "mood": 6,
+      "duration_s": 43200,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"pride": 0.08}
+    },
+    {
+      "id": "thoughts.weekend_rest",
+      "trigger": "rise",
+      "when": {"===": [{"var": "time.is_weekend"}, true]},
+      "mood": 2,
+      "duration_s": 21600,
+      "stack_limit": 1,
+      "multiplier": 0.5,
+      "stimulus": {"calm": 0.04}
+    }
+  ]
+}

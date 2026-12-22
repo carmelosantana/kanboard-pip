@@ -1,0 +1,604 @@
+{
+  "character_schema": "1.0.0",
+  "id": "pip",
+  "name": "Pip",
+  "species": "cat",
+  "rules_schema": "1.0.0",
+  "about": "A bold 1-bit cat. Drop another file beside this one with the same sections to add a character. The renderer reads only this schema, through PipEngine.composeFrame.",
+  "grid": {"width": 24, "height": 20},
+  "palette": {"paper": "#ECE6D8", "ink": "#1B1A17"},
+  "legend": {".": "clear", "#": "ink", "o": "paper"},
+  "halo": {
+    "color": "paper",
+    "width": 1,
+    "neighbors": 8,
+    "applies_to": "ink",
+    "surfaces": ["ghost"],
+    "pad": 1,
+    "rule": "On a listed surface, pad the composed frame by one pixel on every side, then paint paper on each clear pixel that touches an ink pixel, diagonals included. Paper pixels inside the sprite stay paper. Never invert the palette."
+  },
+  "composition": {
+    "order": ["rig layers", "stage charms", "face", "accessories in listed order", "frame props"],
+    "layer": "[sprite, anchor, dx, dy] places the sprite's top-left pixel at the anchor plus the offset.",
+    "rig_layer": "[slot, sprite, x, y] places a body part on the grid. A frame may offset the whole rig, nudge one slot, or swap a slot's sprite. A null sprite hides the slot.",
+    "anchor": "[slot, x, y] is relative to that slot's placed top-left pixel, so it follows nudges. The slot named grid is the grid origin. A null anchor hides whatever is attached to it. A rig may override stage anchors.",
+    "sprites": "A stage sprite wins over a shared sprite of the same name.",
+    "accessory": "layers draw every frame. frames cycle with the pose frame. lifts move an anchor while the accessory is worn."
+  },
+  "frame_ms": 220,
+
+  "sprites": {
+    "eye_open": [".oo.", "o##o", "o##o", ".oo."],
+    "eye_left": [".oo.", "##oo", "##oo", ".oo."],
+    "eye_right": [".oo.", "oo##", "oo##", ".oo."],
+    "eye_up": [".##.", "o##o", "oooo", ".oo."],
+    "eye_down": [".oo.", "oooo", "o##o", ".##."],
+    "eye_up_left": [".#o.", "##oo", "oooo", ".oo."],
+    "eye_up_right": [".o#.", "oo##", "oooo", ".oo."],
+    "eye_closed": ["....", "....", "oooo", "...."],
+    "eye_happy": ["....", ".oo.", "o..o", "...."],
+    "eye_squint": ["....", "oooo", "o##o", "...."],
+    "eye_wide": ["oooo", "o##o", "o##o", "oooo"],
+    "eye_x": ["o..o", ".oo.", ".oo.", "o..o"],
+    "eye_heart": ["o..o", "oooo", "oooo", ".oo."],
+    "eye_sad_l": ["....", "...o", "ooo.", "...."],
+    "eye_sad_r": ["....", "o...", ".ooo", "...."],
+
+    "mouth_neutral": [".oo.", "...."],
+    "mouth_smile": [".oo.", "o..o"],
+    "mouth_open": [".oo.", ".oo."],
+    "mouth_flat": ["....", "oooo"],
+    "mouth_frown": ["....", ".oo."],
+
+    "paw_up": [".##..", "###..", ".###.", "..###"],
+    "paw_high": ["##...", "###..", ".##..", "..###"],
+    "paw_out": [".....", "##...", "#####", "..###"],
+
+    "heart": ["#.#", "###", ".#."],
+    "zz": ["###", ".#.", "###"],
+    "bang": [".#.", ".#.", "...", ".#."],
+    "quest": ["##.", "..#", ".#.", "...", ".#."],
+    "note": [".##", ".#.", "##.", "##."],
+    "sweat": [".#.", "###", "###"],
+    "spark": [".#.", "###", ".#."],
+    "spark_x": ["#.#", ".#.", "#.#"],
+    "puff": ["##.", "..#"],
+    "rain_a": ["#..", "..#", ".#.", "#..", "..#"],
+    "rain_b": [".#.", "#..", "..#", ".#.", "#.."],
+    "rain_c": ["..#", ".#.", "#..", "..#", ".#."],
+    "ribbon_a": ["##.", ".##", "##.", ".##"],
+    "ribbon_b": [".##", "##.", ".##", "##."],
+    "ball": [".#.", "#o#", ".#."],
+
+    "parcel": [".##.", "####", "#oo#", "####"],
+    "box_open": ["#..#", "####", "#oo#", "####"],
+    "bowl": ["#..#", "####", ".##."],
+    "bowl_full": [".##.", "#..#", "####", ".##."],
+    "book_a": ["####", "#oo#", "#o##", "####"],
+    "book_b": ["####", "#oo#", "##o#", "####"],
+    "lamp_on": [".##.", "#oo#", ".#..", ".#..", "###."],
+    "lamp_off": [".##.", "####", ".#..", ".#..", "###."],
+    "clock_a": [".##.", "#o##", "#oo#", ".##."],
+    "clock_b": [".##.", "##o#", "#oo#", ".##."],
+    "letter": ["####", "#oo#", "####"],
+    "letter_open": ["#..#", "####", "#oo#", "####"],
+
+    "cap": [".######.", "#oooooo#", "########"],
+    "hp_cup_l": [".#", "##", "##", ".#"],
+    "hp_cup_r": ["#.", "##", "##", "#."],
+    "star": [".o.", "ooo", ".o."],
+    "thread": ["#.", ".#", "#."],
+    "bud": [".##", "##.", ".#."],
+    "leaf": ["#.#", "###", ".#."],
+    "lantern": [".##.", "#..#", "####", "#oo#", "#oo#", "####"],
+    "lantern_lit_a": ["#..#", "....", ".##.", "#..#", "####", "#o##", "##o#", "####"],
+    "lantern_lit_b": [".##.", "....", ".##.", "#..#", "####", "##o#", "#o##", "####"],
+
+    "loaf_14": [
+      "............#.",
+      "...........###",
+      "...........###",
+      "##oo###oo#####",
+      ".############."
+    ],
+    "loaf_18": [
+      "................#.",
+      "...............###",
+      "...............###",
+      "###oo####oo#######",
+      ".################."
+    ]
+  },
+
+  "faces": {
+    "neutral": {"eye_l": "eye_open", "eye_r": "eye_open", "mouth": "mouth_neutral"},
+    "happy": {"eye_l": "eye_happy", "eye_r": "eye_happy", "mouth": "mouth_smile"},
+    "blink": {"eye_l": "eye_closed", "eye_r": "eye_closed", "mouth": "mouth_neutral"},
+    "calm": {"eye_l": "eye_closed", "eye_r": "eye_closed", "mouth": "mouth_smile"},
+    "sleep": {"eye_l": "eye_closed", "eye_r": "eye_closed", "mouth": "mouth_flat"},
+    "wink": {"eye_l": "eye_open", "eye_r": "eye_happy", "mouth": "mouth_smile"},
+    "love": {"eye_l": "eye_heart", "eye_r": "eye_heart", "mouth": "mouth_smile"},
+    "squint": {"eye_l": "eye_squint", "eye_r": "eye_squint", "mouth": "mouth_flat"},
+    "left": {"eye_l": "eye_left", "eye_r": "eye_left", "mouth": "mouth_neutral"},
+    "right": {"eye_l": "eye_right", "eye_r": "eye_right", "mouth": "mouth_neutral"},
+    "up": {"eye_l": "eye_up", "eye_r": "eye_up", "mouth": "mouth_neutral"},
+    "down": {"eye_l": "eye_down", "eye_r": "eye_down", "mouth": "mouth_neutral"},
+    "roll_left": {"eye_l": "eye_up_left", "eye_r": "eye_up_left", "mouth": "mouth_flat"},
+    "roll_up": {"eye_l": "eye_up", "eye_r": "eye_up", "mouth": "mouth_flat"},
+    "roll_right": {"eye_l": "eye_up_right", "eye_r": "eye_up_right", "mouth": "mouth_flat"},
+    "sad": {"eye_l": "eye_sad_l", "eye_r": "eye_sad_r", "mouth": "mouth_frown"},
+    "wide": {"eye_l": "eye_wide", "eye_r": "eye_wide", "mouth": "mouth_open"},
+    "worry": {"eye_l": "eye_wide", "eye_r": "eye_wide", "mouth": "mouth_frown"},
+    "dizzy": {"eye_l": "eye_x", "eye_r": "eye_x", "mouth": "mouth_open"}
+  },
+
+  "stages": {
+    "sprout": {
+      "label": "Sprout",
+      "charm": "A kitten that is mostly head, with a two-leaf sprout between the ears.",
+      "sprites": {
+        "head": [
+          "#..........#",
+          "##........##",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          "############",
+          ".##########."
+        ],
+        "body_sit": ["########", "########", "########", "##.##.##"],
+        "body_walk_a": ["########", "########", "########", "...##.##"],
+        "body_walk_b": ["########", "########", "########", "##.##..."],
+        "tail_a": [".##", "..#", ".##", "##."],
+        "tail_b": ["##.", "#..", ".##", "##."],
+        "hp_band": ["oooooooooo"],
+        "ribbon": ["oooooo", "o....."]
+      },
+      "anchors": {
+        "eye_l": ["head", 1, 3], "eye_r": ["head", 7, 3], "mouth": ["head", 4, 7],
+        "crown": ["head", 2, 2], "crown_top": ["head", 2, 2], "band": ["head", 1, 2],
+        "ear_l": ["head", -2, 3], "ear_r": ["head", 12, 3], "thread": ["head", -2, 1],
+        "neck": ["body", 1, 0], "pendant": ["body", 3, 1], "belly": null, "paw": ["body", -6, -4],
+        "hold": ["grid", 0, 14], "emote": ["grid", 0, 0], "spark": ["grid", 21, 0], "ground_r": ["grid", 20, 19]
+      },
+      "charms": [["leaf", "crown_top", 1, -3]],
+      "rigs": {
+        "sit": {"layers": [["tail", "tail_a", 17, 15], ["body", "body_sit", 9, 16], ["head", "head", 7, 7]]},
+        "loaf": {
+          "layers": [["body", "loaf_14", 7, 15], ["head", "head", 7, 9]],
+          "anchors": {"neck": null, "pendant": null, "paw": null, "emote": ["grid", 0, 5]}
+        }
+      }
+    },
+
+    "courier": {
+      "label": "Courier",
+      "charm": "A young cat with fluffed cheeks and a long curling tail.",
+      "sprites": {
+        "head": [
+          ".#............#.",
+          ".##..........##.",
+          ".##############.",
+          ".##############.",
+          ".##############.",
+          "################",
+          ".##############.",
+          "################",
+          "..############.."
+        ],
+        "body_sit": ["##########", "##########", "##########", "##########", "##.####.##"],
+        "body_walk_a": ["##########", "##########", "##########", "##########", "...####.##"],
+        "body_walk_b": ["##########", "##########", "##########", "##########", "##.####..."],
+        "tail_a": [".##.", "..##", "..##", "..##", ".##.", "##.."],
+        "tail_b": ["##..", ".##.", "..##", "..##", ".##.", "##.."],
+        "hp_band": ["oooooooooooo"],
+        "ribbon": ["oooooooo", "oo......"]
+      },
+      "anchors": {
+        "eye_l": ["head", 3, 3], "eye_r": ["head", 9, 3], "mouth": ["head", 6, 7],
+        "crown": ["head", 4, 2], "crown_top": ["head", 4, 2], "band": ["head", 2, 2],
+        "ear_l": ["head", -1, 3], "ear_r": ["head", 15, 3], "thread": ["head", -1, 1],
+        "neck": ["body", 1, 0], "pendant": ["body", 4, 1], "belly": null, "paw": ["body", -6, -4],
+        "hold": ["grid", 0, 14], "emote": ["grid", 0, 0], "spark": ["grid", 21, 0], "ground_r": ["grid", 20, 19]
+      },
+      "charms": [],
+      "rigs": {
+        "sit": {"layers": [["tail", "tail_a", 18, 13], ["body", "body_sit", 8, 15], ["head", "head", 5, 6]]},
+        "loaf": {
+          "layers": [["body", "loaf_18", 5, 15], ["head", "head", 5, 9]],
+          "anchors": {"neck": null, "pendant": null, "paw": null, "emote": ["grid", 0, 5]}
+        }
+      }
+    },
+
+    "builder": {
+      "label": "Builder",
+      "charm": "A broad cat with notched inner ears and a tool belt.",
+      "sprites": {
+        "head": [
+          "##............##",
+          "#o#..........#o#",
+          "################",
+          "################",
+          "################",
+          "################",
+          "################",
+          "################",
+          ".##############."
+        ],
+        "body_sit": ["############", "############", "############", "############", "############", "###.####.###"],
+        "body_walk_a": ["############", "############", "############", "############", "############", "....####.###"],
+        "body_walk_b": ["############", "############", "############", "############", "############", "###.####...."],
+        "tail_a": [".###.", "..###", "...##", "...##", "..###", ".###.", "###.."],
+        "tail_b": ["###..", ".###.", "..###", "...##", "..###", ".###.", "###.."],
+        "belt": ["oooo##oooo"],
+        "hp_band": ["oooooooooooooo"],
+        "ribbon": ["oooooooooo", "oo........"]
+      },
+      "anchors": {
+        "eye_l": ["head", 2, 3], "eye_r": ["head", 10, 3], "mouth": ["head", 6, 7],
+        "crown": ["head", 4, 2], "crown_top": ["head", 4, 2], "band": ["head", 1, 2],
+        "ear_l": ["head", -2, 3], "ear_r": ["head", 16, 3], "thread": ["head", -2, 1],
+        "neck": ["body", 1, 0], "pendant": ["body", 5, 1], "belly": ["body", 1, 4], "paw": ["body", -6, -4],
+        "hold": ["grid", 0, 14], "emote": ["grid", 0, 0], "spark": ["grid", 21, 0], "ground_r": ["grid", 20, 19]
+      },
+      "charms": [["belt", "belly", 0, 0]],
+      "rigs": {
+        "sit": {"layers": [["tail", "tail_a", 19, 12], ["body", "body_sit", 7, 14], ["head", "head", 5, 5]]},
+        "loaf": {
+          "layers": [["body", "loaf_18", 5, 15], ["head", "head", 5, 9]],
+          "anchors": {"neck": null, "pendant": null, "belly": null, "paw": null, "emote": ["grid", 0, 5]}
+        }
+      }
+    },
+
+    "steward": {
+      "label": "Steward",
+      "charm": "A tall cat with tufted ears, a mantle across the shoulders and a plume tail with a paper tip.",
+      "sprites": {
+        "head": [
+          "#..............#",
+          "##............##",
+          "#o#..........#o#",
+          "################",
+          "################",
+          "################",
+          "################",
+          "################",
+          "################",
+          ".##############."
+        ],
+        "body_sit": [
+          "################",
+          ".##############.",
+          "..############..",
+          "..############..",
+          "..############..",
+          "..###.####.###.."
+        ],
+        "body_walk_a": [
+          "################",
+          ".##############.",
+          "..############..",
+          "..############..",
+          "..############..",
+          "......####.###.."
+        ],
+        "body_walk_b": [
+          "################",
+          ".##############.",
+          "..############..",
+          "..############..",
+          "..############..",
+          "..###.####......"
+        ],
+        "tail_a": ["..###.", ".#ooo#", ".#ooo#", "..####", "...###", "...###", "..###.", ".###..", "###..."],
+        "tail_b": [".###..", "#ooo#.", "#ooo#.", ".####.", "..###.", "...###", "..###.", ".###..", "###..."],
+        "hp_band": ["oooooooooooooo"],
+        "ribbon": ["oooooooooooo", "oo.........."]
+      },
+      "anchors": {
+        "eye_l": ["head", 2, 4], "eye_r": ["head", 10, 4], "mouth": ["head", 6, 8],
+        "crown": ["head", 4, 3], "crown_top": ["head", 4, 3], "band": ["head", 1, 3],
+        "ear_l": ["head", -2, 4], "ear_r": ["head", 16, 4], "thread": ["head", -2, 2],
+        "neck": ["body", 2, 0], "pendant": ["body", 7, 1], "belly": null, "paw": ["body", -4, -4],
+        "hold": ["grid", 0, 14], "emote": ["grid", 0, 0], "spark": ["grid", 21, 0], "ground_r": ["grid", 20, 19]
+      },
+      "charms": [],
+      "rigs": {
+        "sit": {"layers": [["tail", "tail_a", 18, 10], ["body", "body_sit", 5, 14], ["head", "head", 5, 4]]},
+        "loaf": {
+          "layers": [["body", "loaf_18", 5, 15], ["head", "head", 5, 8]],
+          "anchors": {"neck": null, "pendant": null, "paw": null, "emote": ["grid", 0, 4]}
+        }
+      }
+    }
+  },
+
+  "poses": {
+    "hop": {"ms": 140, "frames": [
+      {"rig": "sit", "face": "happy"},
+      {"rig": "sit", "face": "happy", "offset": [0, -2], "swap": {"tail": "tail_b"}, "props": [["spark", "emote", 0, 1]]},
+      {"rig": "sit", "face": "happy", "offset": [0, -1], "props": [["spark_x", "emote", 0, 1]]}
+    ]},
+    "ship": {"ms": 200, "frames": [
+      {"rig": "sit", "face": "happy", "swap": {"tail": null}, "props": [["parcel", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "happy", "offset": [0, -1], "swap": {"tail": null}, "props": [["parcel", "ground_r", 0, -5], ["spark", "emote", 0, 1]]},
+      {"rig": "sit", "face": "wink", "swap": {"tail": null}, "props": [["parcel", "ground_r", 0, -4]]}
+    ]},
+    "love": {"ms": 240, "frames": [
+      {"rig": "sit", "face": "love", "props": [["heart", "emote", 0, 3]]},
+      {"rig": "sit", "face": "love", "nudge": {"head": [0, -1]}, "props": [["heart", "emote", 0, 1]]},
+      {"rig": "sit", "face": "calm", "props": [["heart", "emote", 0, 0]]}
+    ]},
+    "squint": {"ms": 320, "frames": [
+      {"rig": "sit", "face": "neutral"},
+      {"rig": "sit", "face": "squint"},
+      {"rig": "sit", "face": "squint", "nudge": {"head": [1, 0]}}
+    ]},
+    "roll_eyes": {"ms": 220, "frames": [
+      {"rig": "sit", "face": "roll_left"},
+      {"rig": "sit", "face": "roll_up"},
+      {"rig": "sit", "face": "roll_right"},
+      {"rig": "sit", "face": "squint"}
+    ]},
+    "sigh": {"ms": 420, "frames": [
+      {"rig": "sit", "face": "sad"},
+      {"rig": "sit", "face": "sad", "nudge": {"head": [0, 1]}, "props": [["puff", "emote", 0, 3]]},
+      {"rig": "sit", "face": "blink", "nudge": {"head": [0, 1]}}
+    ]},
+    "stretch": {"ms": 300, "frames": [
+      {"rig": "sit", "face": "neutral"},
+      {"rig": "sit", "face": "calm", "offset": [0, -1], "swap": {"tail": "tail_b"}, "props": [["paw_high", "paw", 0, 0]]},
+      {"rig": "sit", "face": "happy", "offset": [0, -1], "swap": {"tail": "tail_b"}, "props": [["paw_up", "paw", 0, 0]]}
+    ]},
+    "read": {"ms": 520, "frames": [
+      {"rig": "sit", "face": "down", "swap": {"tail": null}, "props": [["book_a", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "down", "swap": {"tail": null}, "props": [["book_b", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "blink", "swap": {"tail": null}, "props": [["book_b", "ground_r", 0, -3]]}
+    ]},
+    "lamp": {"ms": 480, "frames": [
+      {"rig": "sit", "face": "down", "swap": {"tail": null}, "props": [["lamp_on", "ground_r", 0, -4]]},
+      {"rig": "sit", "face": "right", "swap": {"tail": null}, "props": [["lamp_on", "ground_r", 0, -4]]},
+      {"rig": "sit", "face": "blink", "swap": {"tail": null}, "props": [["lamp_off", "ground_r", 0, -4]]}
+    ]},
+    "sleep": {"ms": 640, "frames": [
+      {"rig": "loaf", "face": "sleep", "props": [["zz", "emote", 0, 4]]},
+      {"rig": "loaf", "face": "sleep", "props": [["zz", "emote", 0, 2]]},
+      {"rig": "loaf", "face": "sleep", "nudge": {"head": [0, 1]}, "props": [["zz", "emote", 0, 0]]}
+    ]},
+    "rain": {"ms": 260, "frames": [
+      {"rig": "sit", "face": "calm", "props": [["rain_a", "emote", 0, 0]]},
+      {"rig": "sit", "face": "calm", "props": [["rain_b", "emote", 0, 0]]},
+      {"rig": "sit", "face": "up", "props": [["rain_c", "emote", 0, 0]]}
+    ]},
+    "breathe": {"ms": 700, "frames": [
+      {"rig": "sit", "face": "calm"},
+      {"rig": "sit", "face": "calm", "offset": [0, -1]},
+      {"rig": "sit", "face": "calm", "offset": [0, -1], "props": [["puff", "emote", 0, 3]]},
+      {"rig": "sit", "face": "blink", "props": [["puff", "emote", 0, 1]]}
+    ]},
+    "nest": {"ms": 520, "frames": [
+      {"rig": "loaf", "face": "squint"},
+      {"rig": "loaf", "face": "calm", "nudge": {"head": [1, 0]}},
+      {"rig": "loaf", "face": "squint", "nudge": {"head": [0, 1]}}
+    ]},
+    "lookout": {"ms": 420, "frames": [
+      {"rig": "sit", "face": "left"},
+      {"rig": "sit", "face": "neutral", "offset": [0, -1]},
+      {"rig": "sit", "face": "right"},
+      {"rig": "sit", "face": "neutral", "offset": [0, -1], "swap": {"tail": "tail_b"}}
+    ]},
+    "lantern": {"ms": 360, "frames": [
+      {"rig": "sit", "face": "wide", "anchor_nudge": {"hold": [0, -4]}, "props": [["bang", "emote", 0, 1]]},
+      {"rig": "sit", "face": "left", "anchor_nudge": {"hold": [0, -5]}},
+      {"rig": "sit", "face": "wide", "anchor_nudge": {"hold": [0, -4]}}
+    ]},
+    "letter": {"ms": 320, "frames": [
+      {"rig": "sit", "face": "happy", "swap": {"tail": null}, "props": [["letter", "ground_r", 0, -2]]},
+      {"rig": "sit", "face": "down", "swap": {"tail": null}, "props": [["letter_open", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "happy", "offset": [0, -1], "swap": {"tail": null}, "props": [["letter_open", "ground_r", 0, -3]]}
+    ]},
+    "stress": {"ms": 120, "frames": [
+      {"rig": "sit", "face": "dizzy", "offset": [-1, 0], "props": [["sweat", "emote", 0, 1]]},
+      {"rig": "sit", "face": "dizzy", "props": [["sweat", "emote", 0, 3]]},
+      {"rig": "sit", "face": "wide", "offset": [-1, 0], "props": [["sweat", "emote", 0, 1]]},
+      {"rig": "sit", "face": "dizzy", "swap": {"tail": "tail_b"}}
+    ]},
+    "point": {"ms": 300, "frames": [
+      {"rig": "sit", "face": "left", "props": [["paw_out", "paw", 0, 0]]},
+      {"rig": "sit", "face": "left", "props": [["paw_out", "paw", 0, 0], ["bang", "emote", 0, 1]]},
+      {"rig": "sit", "face": "neutral", "props": [["paw_up", "paw", 0, 0]]}
+    ]},
+    "puzzle": {"ms": 380, "frames": [
+      {"rig": "sit", "face": "up", "props": [["quest", "emote", 0, 0]]},
+      {"rig": "sit", "face": "up", "nudge": {"head": [1, 0]}, "props": [["quest", "emote", 0, 1]]},
+      {"rig": "sit", "face": "left", "props": [["quest", "emote", 0, 0]]}
+    ]},
+    "worry": {"ms": 240, "frames": [
+      {"rig": "sit", "face": "worry", "props": [["sweat", "emote", 0, 1]]},
+      {"rig": "sit", "face": "worry", "offset": [-1, 0], "props": [["sweat", "emote", 0, 2]]},
+      {"rig": "sit", "face": "sad", "props": [["sweat", "emote", 0, 3]]}
+    ]},
+    "watch": {"ms": 520, "frames": [
+      {"rig": "sit", "face": "left"},
+      {"rig": "sit", "face": "left", "swap": {"tail": "tail_b"}},
+      {"rig": "sit", "face": "blink"}
+    ]},
+    "poke": {"ms": 180, "frames": [
+      {"rig": "sit", "face": "left", "props": [["paw_up", "paw", 0, 0]]},
+      {"rig": "sit", "face": "left", "props": [["paw_out", "paw", 0, 0]]},
+      {"rig": "sit", "face": "neutral", "props": [["paw_up", "paw", 0, 0]]},
+      {"rig": "sit", "face": "left", "props": [["paw_out", "paw", 0, 0], ["bang", "emote", 0, 1]]}
+    ]},
+    "clock": {"ms": 500, "frames": [
+      {"rig": "sit", "face": "right", "swap": {"tail": null}, "props": [["clock_a", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "right", "swap": {"tail": null}, "props": [["clock_b", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "blink", "swap": {"tail": null}, "props": [["clock_b", "ground_r", 0, -3]]}
+    ]},
+    "ribbon": {"ms": 260, "frames": [
+      {"rig": "sit", "face": "worry", "props": [["paw_up", "paw", 0, 0], ["ribbon_a", "paw", 0, -5]]},
+      {"rig": "sit", "face": "worry", "props": [["paw_high", "paw", 0, 0], ["ribbon_b", "paw", 0, -5]]},
+      {"rig": "sit", "face": "left", "props": [["paw_up", "paw", 0, 0], ["ribbon_a", "paw", 0, -5]]}
+    ]},
+    "wave": {"ms": 200, "frames": [
+      {"rig": "sit", "face": "happy", "props": [["paw_up", "paw", 0, 0]]},
+      {"rig": "sit", "face": "happy", "props": [["paw_high", "paw", 0, 0]]},
+      {"rig": "sit", "face": "wink", "props": [["paw_up", "paw", 0, 0]]}
+    ]},
+    "doze": {"ms": 600, "frames": [
+      {"rig": "sit", "face": "sleep"},
+      {"rig": "sit", "face": "sleep", "nudge": {"head": [0, 1]}},
+      {"rig": "sit", "face": "sleep", "nudge": {"head": [0, 1]}, "props": [["zz", "emote", 0, 2]]}
+    ]},
+    "follow": {"ms": 300, "frames": [
+      {"rig": "sit", "face": "left"},
+      {"rig": "sit", "face": "up"},
+      {"rig": "sit", "face": "right"},
+      {"rig": "sit", "face": "up", "nudge": {"head": [0, -1]}}
+    ]},
+    "play": {"ms": 160, "frames": [
+      {"rig": "sit", "face": "happy", "swap": {"tail": "tail_b"}, "props": [["ball", "emote", 0, 4], ["paw_up", "paw", 0, 0]]},
+      {"rig": "sit", "face": "up", "props": [["ball", "emote", 0, 1]]},
+      {"rig": "sit", "face": "happy", "swap": {"tail": "tail_b"}, "props": [["ball", "emote", 0, 3], ["paw_high", "paw", 0, 0]]},
+      {"rig": "sit", "face": "wide", "props": [["ball", "emote", 0, 6]]}
+    ]},
+    "unbox": {"ms": 280, "frames": [
+      {"rig": "sit", "face": "wide", "swap": {"tail": null}, "props": [["parcel", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "happy", "swap": {"tail": null}, "props": [["box_open", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "happy", "swap": {"tail": null}, "props": [["box_open", "ground_r", 0, -3], ["spark", "emote", 0, 1]]}
+    ]},
+    "bowl": {"ms": 340, "frames": [
+      {"rig": "sit", "face": "down", "swap": {"tail": null}, "props": [["bowl_full", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "calm", "swap": {"tail": null}, "nudge": {"head": [1, 1]}, "props": [["bowl_full", "ground_r", 0, -3]]},
+      {"rig": "sit", "face": "down", "swap": {"tail": null}, "props": [["bowl", "ground_r", 0, -2]]}
+    ]},
+    "proud": {"ms": 360, "frames": [
+      {"rig": "sit", "face": "happy", "offset": [0, -1], "swap": {"tail": "tail_b"}},
+      {"rig": "sit", "face": "happy", "offset": [0, -1], "swap": {"tail": "tail_b"}, "props": [["note", "emote", 0, 2]]},
+      {"rig": "sit", "face": "calm", "props": [["note", "emote", 0, 0]]}
+    ]},
+    "polish": {"ms": 200, "frames": [
+      {"rig": "sit", "face": "down", "props": [["paw_out", "paw", 0, 0]]},
+      {"rig": "sit", "face": "down", "props": [["paw_up", "paw", 0, 0]]},
+      {"rig": "sit", "face": "happy", "props": [["paw_out", "paw", 0, 0], ["spark", "emote", 0, 1]]}
+    ]},
+    "groom": {"ms": 380, "frames": [
+      {"rig": "sit", "face": "calm", "props": [["paw_up", "paw", 0, 0]]},
+      {"rig": "sit", "face": "calm", "nudge": {"head": [0, 1]}, "props": [["paw_high", "paw", 0, 0]]},
+      {"rig": "sit", "face": "blink"}
+    ]},
+    "walk": {"ms": 180, "frames": [
+      {"rig": "sit", "face": "neutral", "swap": {"body": "body_walk_a"}},
+      {"rig": "sit", "face": "neutral", "offset": [0, -1], "swap": {"tail": "tail_b"}},
+      {"rig": "sit", "face": "right", "swap": {"body": "body_walk_b"}},
+      {"rig": "sit", "face": "neutral", "offset": [0, -1]}
+    ]}
+  },
+
+  "accessories": [
+    {"id": "work_ribbon", "label": "Work streak ribbon", "layers": [["ribbon", "neck", 0, 0]]},
+    {"id": "tidy_star", "label": "Tidy streak star", "layers": [["star", "pendant", 0, 0]]},
+    {"id": "loose_thread", "label": "Streak at risk", "layers": [["thread", "thread", 0, 0]]},
+    {"id": "new_bud", "label": "Streak reset", "layers": [["bud", "crown_top", 5, -3]]},
+    {"id": "bosun_cap", "label": "Bosun cap", "layers": [["cap", "crown", 0, -2]], "lifts": {"crown_top": [0, -2]}},
+    {"id": "lantern", "label": "Bosun lantern, unlit", "layers": [["lantern", "hold", 0, 0]]},
+    {"id": "lantern_glow", "label": "Bosun lantern, lit", "frames": [[["lantern_lit_a", "hold", 0, -2]], [["lantern_lit_b", "hold", 0, -2]]]},
+    {"id": "headphones", "label": "TimeBlock headphones", "layers": [["hp_band", "band", 0, 0], ["hp_cup_l", "ear_l", 0, 0], ["hp_cup_r", "ear_r", 0, 0]]},
+    {"id": "milestone_spark", "label": "Streak milestone", "frames": [[["spark", "spark", 0, 0]], [["spark_x", "spark", 0, 0]]]},
+    {"id": "return_wave", "label": "Welcome back", "frames": [[["paw_up", "paw", 0, 0]], [["paw_high", "paw", 0, 0]]]}
+  ],
+  "aliases": {
+    "bosun_lantern_unlit": "lantern",
+    "bosun_lantern_lit": "lantern_glow",
+    "timeblock_headphones": "headphones",
+    "streak_badge": "work_ribbon",
+    "streak_tidy_badge": "tidy_star",
+    "streak_loose_thread": "loose_thread",
+    "streak_new_bud": "new_bud",
+    "streak_milestone_spark": "milestone_spark"
+  },
+
+  "mini_icon": {
+    "grid": {"width": 16, "height": 16},
+    "default": "idle",
+    "tiers": {"ambient": "idle", "glance": "happy", "nudge": "alert"},
+    "poses": {"sleep": "sleep", "doze": "sleep", "nest": "sleep"},
+    "states": {
+      "idle": [
+        "................",
+        ".##..........##.",
+        ".###........###.",
+        ".####......####.",
+        ".##############.",
+        ".##############.",
+        ".##.oo.##.oo.##.",
+        ".##o##o##o##o##.",
+        ".##o##o##o##o##.",
+        ".##.oo.##.oo.##.",
+        ".######oo######.",
+        ".##############.",
+        "..############..",
+        "...##########...",
+        "................",
+        "................"
+      ],
+      "happy": [
+        "................",
+        ".##..........##.",
+        ".###........###.",
+        ".####......####.",
+        ".##############.",
+        ".##############.",
+        ".##############.",
+        ".##.oo.##.oo.##.",
+        ".##o##o##o##o##.",
+        ".##############.",
+        ".######oo######.",
+        ".#####o##o#####.",
+        "..############..",
+        "...##########...",
+        "................",
+        "................"
+      ],
+      "sleep": [
+        "................",
+        ".##..........##.",
+        ".###........###.",
+        ".####......####.",
+        ".##############.",
+        ".##############.",
+        ".##############.",
+        ".##############.",
+        ".##oooo##oooo##.",
+        ".##############.",
+        ".######oo######.",
+        ".##############.",
+        "..############..",
+        "...##########...",
+        "................",
+        "................"
+      ],
+      "alert": [
+        "................",
+        ".##..........##.",
+        ".###........###.",
+        ".####......####.",
+        ".##############.",
+        ".##############.",
+        ".##oooo##oooo##.",
+        ".##o##o##o##o##.",
+        ".##o##o##o##o##.",
+        ".##oooo##oooo##.",
+        ".######oo######.",
+        ".######oo######.",
+        "..############..",
+        "...##########...",
+        "................",
+        "................"
+      ]
+    }
+  }
+}

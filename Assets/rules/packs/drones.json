@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0.0",
+  "id": "drones",
+  "entries": [
+    {"id": "drones.flag_blocked", "when": {">": [{"var": "agents.flag_blocked"}, 0]}, "pose": "barrier"},
+    {"id": "drones.flag_stale", "when": {">": [{"var": "agents.flag_stale"}, 0]}, "pose": "cobweb"},
+    {"id": "drones.flag_donesubs", "when": {">": [{"var": "agents.flag_donesubs"}, 0]}, "pose": "checklist"},
+    {"id": "drones.flag_merged", "when": {">": [{"var": "agents.flag_merged"}, 0]}, "pose": "waiting_parcel"},
+    {"id": "drones.flag_unverified", "when": {">": [{"var": "agents.flag_unverified"}, 0]}, "pose": "flicker"},
+    {"id": "drones.flag_noowner", "when": {">": [{"var": "agents.flag_noowner"}, 0]}, "pose": "lost_crate"},
+    {"id": "drones.flag_timemiss", "when": {">": [{"var": "agents.flag_timemiss"}, 0]}, "pose": "clock"},
+    {"id": "drones.flag_ended", "when": {">": [{"var": "agents.flag_ended"}, 0]}, "pose": "dock"},
+    {"id": "drones.flag_offboard", "when": {">": [{"var": "agents.flag_offboard"}, 0]}, "pose": "signpost"},
+    {"id": "drones.flag_mismatch", "when": {">": [{"var": "agents.flag_mismatch"}, 0]}, "pose": "crossed_arrows"},
+    {"id": "drones.presence_online", "when": {">": [{"var": "agents.online_count"}, 0]}, "pose": "hover"},
+    {"id": "drones.presence_away", "when": {"and": [{"===": [{"var": "agents.online_count"}, 0]}, {"===": [{"var": "pet.state.away"}, true]}]}, "pose": "dock"},
+    {"id": "drones.presence_arrival", "when": {"and": [{">": [{"var": "agents.online_count"}, 0]}, {"===": [{"var": "pet.state.away"}, false]}]}, "pose": "hover"},
+    {"id": "drones.mail_delivery", "when": {">": [{"var": "agents.inbox_unacked"}, 0]}, "pose": "mail"},
+    {"id": "drones.parcel_delivery", "when": {"===": [{"var": "agents.parcel_recent"}, true]}, "pose": "parcel"},
+    {"id": "drones.shipped_parcel", "when": {">": [{"var": "agents.recent_shipped_parcels"}, 0]}, "pose": "parcel"},
+    {"id": "drones.pet_sit_company", "when": {"and": [{"===": [{"var": "pet.state.away"}, true]}, {">": [{"var": "agents.pet_sit_remaining"}, 0]}, {">": [{"var": "agents.online_count"}, 0]}]}, "pose": "hover"},
+    {"id": "drones.pet_sit_exhausted", "when": {"and": [{"===": [{"var": "pet.state.away"}, true]}, {"===": [{"var": "agents.pet_sit_remaining"}, 0]}]}, "pose": "dock"},
+    {"id": "drones.agent_running", "when": {">": [{"var": "agents.running_count"}, 0]}, "pose": "thinking"},
+    {"id": "drones.agent_leased", "when": {">": [{"var": "agents.leases_live"}, 0]}, "pose": "hard_hat"},
+    {"id": "drones.forward_move", "when": {"===": [{"var": "agents.forward_recent"}, true]}, "pose": "crate"},
+    {"id": "drones.ci_failure", "when": {">": [{"var": "agents.ci_failures_today"}, 0]}, "pose": "sparks"},
+    {"id": "drones.mcp_error", "when": {">": [{"var": "agents.mcp_error_rate_1h"}, 0.2]}, "pose": "sputter"},
+    {"id": "drones.sparring", "when": {"===": [{"var": "agents.sparring"}, true]}, "pose": "thinking"}
+  ]
+}
