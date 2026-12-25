@@ -718,12 +718,14 @@
       var glass = room.atGlass && pack.id === 'pip' && load('PipGlass', './pip-glass.js');
       if (!glass) room.atGlass = false;
       model.room = room;
-      if (room.still || room.curtain) model.tick = model.frame = 0;
-      rooms.draw(scene.d, room, model.tick, function (pose, frame) {
+      if (room.still) model.tick = model.frame = 0;
+      rooms.draw(scene.d, room, model.tick, function (pose, since) {
         var pet = room.curtain ? { stage: 'sprout', accessories: [] } : model;
+        // Each pose keeps the pace its artist gave it, however fast the room ticks.
+        var frame = Math.floor(since * pack.frame_ms / Math.max(pack.frame_ms, (pack.poses[pose] || {}).ms || 0));
         return spriteRows(pack, Object.assign({}, pet, { pose: pose, frame: frame }), options);
       }, model);
-      if (glass) glass.draw(scene, model, model.tick, room.still);
+      if (glass) glass.draw(scene, model, model.tick, room.still, { age: input.glassAge, left: input.glassLeft, gaze: input.gaze });
       else if (!room.curtain) drawDrones(scene, model, { ground: 80 }, 102, options);
     } else {
       drawHabitat(scene, pack, model, { h: SCENE.height, ground: SCENE.height - 16, shelf: 30, line: 8 }, options);

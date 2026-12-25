@@ -21,6 +21,8 @@
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   var BREATH = [7, 9, 10, 9];
   var GLINTS = [[4, 34, 20, 18], [4, 41, 14, 31], [142, 42, 156, 28]];
+  // How far below the pane Pip still is, tick by tick, coming up and ducking away.
+  var RISE = [70, 34, 12, 3], DUCK = [96, 58, 22, 5];
   var BEANS = [[-11, -3], [-4, -9], [4, -9], [11, -3]];
 
   function set(b, x, y, value) {
@@ -50,16 +52,17 @@
     blob(b, CX + side * 36, y + 19, 4, 4, 2, LIGHT);
   }
 
-  function drawEye(b, side, y, blink, night) {
-    var x = CX + side * 22, i, grow = night ? 3 : 0;
+  function drawEye(b, side, y, blink, night, gaze) {
+    var x = CX + side * 22, i, grow = night ? 3 : 0, reach = night ? 2 : 4;
+    var px = x - side + Math.round(gaze[0] * reach), py = y + 1 + Math.round(gaze[1] * reach);
     if (blink) {
       for (i = -11; i <= 11; i++) { rect(b, x + i, y + 5 - Math.round(5 * Math.cos(i * Math.PI / 22)), 1, 3, LIGHT); }
       return;
     }
     blob(b, x, y, 14, 14, 2.4, LIGHT);
-    blob(b, x - side, y + 1, 7 + grow, 8 + grow, 2.4, DARK);
-    blob(b, x - side - 3, y - 3, 2, 2, 2, LIGHT);
-    rect(b, x - side + 3, y + 4, 2, 2, LIGHT);
+    blob(b, px, py, 7 + grow, 8 + grow, 2.4, DARK);
+    blob(b, px - 3, py - 4, 2, 2, 2, LIGHT);
+    rect(b, px + 3, py + 3, 2, 2, LIGHT);
   }
 
   // A nose flattened on the glass, a small open smile and whiskers bent by the pane.
@@ -115,18 +118,30 @@
     return out;
   }
 
-  function over(b, layer) {
-    var outlined = halo(layer);
-    for (var i = 0; i < b.d.length; i++) { if (outlined.d[i] !== CLEAR) { b.d[i] = outlined.d[i]; } }
+  function over(b, layer, drop) {
+    var outlined = halo(layer), from = drop * b.w;
+    for (var i = from; i < b.d.length; i++) { if (outlined.d[i - from] !== CLEAR) { b.d[i] = outlined.d[i - from]; } }
   }
+
+  function dropAt(move) {
+    if (move.age >= 0 && move.age !== null && move.age < RISE.length) { return RISE[Math.floor(move.age)]; }
+    if (move.left >= 0 && move.left !== null && move.left < DUCK.length) { return DUCK[Math.floor(move.left)]; }
+    return 0;
+  }
+
+  function look(value) { return isFinite(value) && typeof value === 'number' ? Math.max(-1, Math.min(1, value)) : 0; }
 
   function layerOf(b) { return { w: b.w, h: b.h, d: new Uint8Array(b.w * b.h) }; }
 
   /**
    * Paints Pip over the room already in bitmap. model is optional: a true
    * model.weather.night widens the pupils. still holds the resting frame.
+   * move is optional too: age and left count ticks since Pip came and until Pip
+   * goes, and gaze points the eyes, -1 to 1 each way.
    */
-  function draw(bitmap, model, tick, still) {
+  function draw(bitmap, model, tick, still, move) {
+    var moving = still !== true && move ? move : {}, drop = dropAt(moving), eyes = moving.gaze || {};
+    var gaze = [look(eyes.x), look(eyes.y)];
     var pip = layerOf(bitmap), paws = layerOf(bitmap);
     var t = still !== true && isFinite(tick) ? Math.abs(Math.floor(tick)) : 0;
     var night = !!(model && model.weather && model.weather.night === true);
@@ -135,15 +150,15 @@
     drawEar(pip, 1, bob);
     blob(pip, CX, 50 + bob, 46, 34, 4, DARK);
     rect(pip, CX - 42, 70, 85, bitmap.h - 70, DARK);
-    drawEye(pip, -1, 40 + bob, blink, night);
-    drawEye(pip, 1, 40 + bob, blink, night);
+    drawEye(pip, -1, 40 + bob, blink, night, gaze);
+    drawEye(pip, 1, 40 + bob, blink, night, gaze);
     drawMuzzle(pip, 57 + bob);
     drawBreath(pip, 82, BREATH[(t >> 2) % 4]);
-    over(bitmap, pip);
+    over(bitmap, pip, drop);
     drawGlints(bitmap);
     drawPaw(paws, -1, knead === 1 ? 65 : 66, knead === 1 ? 0 : 1);
     drawPaw(paws, 1, knead === 3 ? 65 : 66, knead === 3 ? 0 : 1);
-    over(bitmap, paws);
+    over(bitmap, paws, Math.min(bitmap.h, drop * 2));
   }
 
   return { draw: draw };

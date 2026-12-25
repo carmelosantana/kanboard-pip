@@ -166,6 +166,39 @@ namespace Kanboard\Plugin\Pip\Test {
             self::assertSame([], $access->asked);
         }
 
+        /** @return iterable<string, array{string, ?int, string}> monitor state, seconds since the outage ended, room status */
+        public static function recoveries(): iterable {
+            yield 'just back' => ['up', 60, 'recovered'];
+            yield 'back for a while' => ['up', 601, 'up'];
+            yield 'outage still open' => ['up', null, 'up'];
+            yield 'down again' => ['down', 60, 'down'];
+            yield 'no longer checked' => ['unchecked', 60, 'unknown'];
+        }
+        #[\PHPUnit\Framework\Attributes\DataProvider('recoveries')]
+        public function testASiteThatJustCameBackIsRecoveredForTenMinutes(string $state, ?int $ago, string $expected): void {
+            $db = new \PicoDb\Database(['driver' => 'sqlite', 'filename' => ':memory:']);
+            $db->getConnection()->exec('CREATE TABLE lookout_incidents (id INTEGER PRIMARY KEY, project_id INTEGER, monitor_id INTEGER, ended_at INTEGER NULL)');
+            $db->table('lookout_incidents')->insert(['project_id' => 1, 'monitor_id' => 5, 'ended_at' => $ago === null ? null : $this->now - $ago]);
+            $db->table('lookout_incidents')->insert(['project_id' => 2, 'monitor_id' => 6, 'ended_at' => $this->now - 5]);
+            $adapter = new EcosystemAdapter($this->container($this->lookout($state) + ['db' => $db]));
+            self::assertSame($expected, $adapter->room(7, [1, 2], 1, $this->now)['status']);
+        }
+        public function testAnUnreadableIncidentLogLeavesAnUpSiteUp(): void {
+            $adapter = new EcosystemAdapter($this->container($this->lookout('up') + ['db' => new \PicoDb\Database(['driver' => 'sqlite', 'filename' => ':memory:'])]));
+            self::assertSame('up', $adapter->room(7, [1], 1, $this->now)['status']);
+        }
+        private function lookout(string $state): array {
+            return [
+                'lookoutAccess' => new class { public function userId() { return 7; } public function may($action, $id) { return true; } },
+                'lookoutOverview' => new class { public function engine($now) { return ['stale' => false]; } public function stopped($id) { return null; } },
+                'lookoutMonitors' => new class($state) {
+                    public function __construct(private string $state) {}
+                    public function forProject($id) { return [['id' => 4 + $id, 'state' => $this->state]]; }
+                    public static function status($monitor, $now, $stopped = false) { return $monitor['state']; }
+                },
+            ];
+        }
+
         public function testUnauthorizedCurrentIsNullAndGlobalScoped(): void {
             $b = new TestBuilder($this->container());
             $b->tasks = [$this->task(1, 1), $this->task(2, 2), $this->task(3, 99)];

@@ -302,7 +302,15 @@ class EcosystemAdapter extends Base
             $room['status'] = 'unknown';
             $room['away_down'] = false;
         }
+        if ($room['status'] === 'up' && $this->justRecovered($current, $now)) $room['status'] = 'recovered';
         return $room;
+    }
+
+    /** An outage on this board ended in the last ten minutes, the time Lookout itself takes to trust a recovery. */
+    private function justRecovered(int $project, int $now): bool {
+        try {
+            return $this->db->table('lookout_incidents')->eq('project_id', $project)->gte('ended_at', $now - 600)->exists();
+        } catch (\Throwable) { return false; }
     }
 
     /** Skip per-project service calls for boards without any sites. Access is checked again by each plugin. */

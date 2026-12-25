@@ -720,6 +720,19 @@ body:has(#modal-overlay) .pip-ghost-layer {
   box-shadow: 2px 0 var(--pip-ink), 4px 0 var(--pip-ink), 0 2px var(--pip-ink), 2px 2px var(--pip-ink), 0 4px var(--pip-ink);
 }
 
+/* In the window Pip sits above what it says, so the tail points up. */
+.pip-speech-wrap {
+  margin: 8px 8px 10px;
+}
+
+.pip-speech-wrap::after {
+  top: auto;
+  bottom: 100%;
+  left: 50%;
+  margin: 0 0 2px;
+  box-shadow: 2px 0 var(--pip-ink), 4px 0 var(--pip-ink), 0 -2px var(--pip-ink), 2px -2px var(--pip-ink), 0 -4px var(--pip-ink);
+}
+
 a.pip-mention,
 a.pip-mention:visited {
   color: inherit;

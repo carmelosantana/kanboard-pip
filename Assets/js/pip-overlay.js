@@ -26,6 +26,8 @@
   var POLL_IDLE_MS = 45000;
   var LEADER_TTL_MS = 20000;
   var FRAME_DEFAULT_MS = 220;
+  var IDLE_MS = 300000;
+  var GLASS_MS = 6000;
 
   var activeInstance = null;
 
@@ -315,6 +317,28 @@
     ctx.fillRect(9, 8, 2, 2);
   }
 
+  function roomOf(payload) {
+    return isObject(payload) && isObject(payload.ui_context) ? payload.ui_context.room : null;
+  }
+
+  // Somebody new on this board's site. Moving to another board, or a first count, is not an arrival.
+  function visitorsRose(before, after) {
+    return isObject(before) && isObject(after) && before.project_id === after.project_id
+      && typeof before.visitors === 'number' && after.visitors > before.visitors;
+  }
+
+  // Clocks to cues, in ticks. A popout never sees you type, so it cannot tell that you left.
+  function roomCues(s) {
+    var since = function (at) { return typeof at === 'number' ? s.tick - at : null; };
+    return {
+      idle: s.view === 'paper' && s.now - s.lastInputAt >= IDLE_MS,
+      arrived: since(s.arrivedTick),
+      back: since(s.backTick),
+      glassAge: typeof s.glassFrom === 'number' ? Math.floor((s.now - s.glassFrom) / FRAME_DEFAULT_MS) : null,
+      glassLeft: typeof s.glassUntil === 'number' ? Math.max(0, Math.ceil((s.glassUntil - s.now) / FRAME_DEFAULT_MS)) : null
+    };
+  }
+
   function renderHabitatFallback(canvas, character, facts, decision, frameIndex) {
     if (!canvas || typeof canvas.getContext !== 'function') {
       return;
@@ -445,6 +469,14 @@
     this.frameIndex = typeof saved.frame === 'number' ? saved.frame : 0;
     this.lastFrameAt = 0;
     this.rafId = null;
+
+    // What Pip notices about you. It stays in this tab: cues only pick a pose.
+    this.tick = this.frameIndex;
+    this.arrivedTick = null;
+    this.backTick = null;
+    this.glassFrom = null;
+    this.gaze = null;
+    this.pointer = null;
 
     this.character = config.characterData || null;
     this.payload = config.initialState || null;
@@ -798,6 +830,9 @@
   PipOverlayController.prototype.initTelemetry = function () {
     var self = this;
     var markInput = function () {
+      if (Date.now() - self.lastInputAt >= IDLE_MS) {
+        self.backTick = self.tick;
+      }
       self.lastInputAt = Date.now();
       self.localInteracted = true;
       self.inputEventsWindow += 1;
@@ -806,6 +841,11 @@
     this.on(this.doc, 'pointerdown', markInput, { passive: true });
     this.on(this.doc, 'keydown', markInput, { passive: true });
     this.on(this.doc, 'wheel', markInput, { passive: true });
+    this.on(this.doc, 'pointermove', function (ev) {
+      if (self.glassTimer) {
+        self.pointer = { x: ev.clientX, y: ev.clientY };
+      }
+    }, { passive: true });
 
     // Gentle event-loop lag sampler (no permissions required).
     var expected = Date.now() + 2000;
@@ -843,6 +883,7 @@
         var mq = root.matchMedia('(prefers-reduced-motion: reduce)');
         this.on(mq, 'change', function (ev) {
           self.reducedMotion = Boolean(ev.matches);
+          self.startAnimationLoop();
         });
       } catch (_err) {}
     }
@@ -1266,10 +1307,14 @@
     if (typeof data.csrf_token === 'string' && data.csrf_token) {
       this.config.csrfToken = data.csrf_token;
     }
+    var before = roomOf(this.payload);
     this.payload = data;
     this.facts = extractFacts(data);
     this.decision = extractDecision(data);
     this.safeCopy = isSafeCopy(data, this.facts);
+    if (!this.safeCopy && visitorsRose(before, roomOf(data))) {
+      this.arrivedTick = this.tick;
+    }
     if (isObject(data.settings)) {
       if (typeof data.settings.hidden === 'boolean' && this.rootEl && !this.config.isPopout) {
         this.config.hidden = data.settings.hidden;
@@ -1536,10 +1581,16 @@
     var self = this;
     if (action === 'pat' && !this.safeCopy) {
       if (this.glassTimer) root.clearTimeout(this.glassTimer);
+      // Another pat while Pip is already there only lets them stay longer.
+      if (!this.glassTimer) {
+        this.glassFrom = Date.now();
+        this.gaze = this.pointer = null;
+      }
+      this.glassUntil = Date.now() + GLASS_MS;
       this.glassTimer = root.setTimeout(function () {
         self.glassTimer = null;
         self.drawCurrentFrames();
-      }, 6000);
+      }, GLASS_MS);
       this.drawCurrentFrames();
     }
     var mappedAction = action === 'view' ? 'set_view' : (action === 'character' ? 'set_character' : action);
@@ -2082,16 +2133,25 @@
 
   PipOverlayController.prototype.startAnimationLoop = function () {
     var self = this;
+    if (this.rafId && typeof root.cancelAnimationFrame === 'function') {
+      root.cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = null;
+    if (this.reducedMotion) {
+      // One still frame. State changes redraw it, so no clock has to run.
+      this.drawCurrentFrames();
+      return;
+    }
     var step = function (ts) {
-      if (self.destroyed) {
+      if (self.destroyed || self.reducedMotion) {
         return;
       }
       var interval = (self.character && typeof self.character.frame_ms === 'number') ? self.character.frame_ms : FRAME_DEFAULT_MS;
-      if (self.reducedMotion) {
-        self.frameIndex = 0;
-      } else if (!self.lastFrameAt || (ts - self.lastFrameAt) >= interval) {
+      if (!self.lastFrameAt || (ts - self.lastFrameAt) >= interval) {
         self.lastFrameAt = ts;
         self.frameIndex = (self.frameIndex + 1) % 256;
+        self.tick += 1;
+        self.followPointer();
         self.drawCurrentFrames();
       }
       if (typeof root.requestAnimationFrame === 'function') {
@@ -2103,6 +2163,21 @@
     }
   };
 
+  // Eyes ease toward the pointer, a part of the way each tick.
+  PipOverlayController.prototype.followPointer = function () {
+    var canvas = this.ui.canvas;
+    if (!this.glassTimer || !this.pointer || !canvas || canvas.ownerDocument !== this.doc) {
+      return;
+    }
+    var box = canvas.getBoundingClientRect();
+    var aim = {
+      x: clamp((this.pointer.x - box.left - box.width / 2) / Math.max(1, box.width), -1, 1),
+      y: clamp((this.pointer.y - box.top - box.height * 0.4) / Math.max(1, box.height), -1, 1)
+    };
+    var from = this.gaze || { x: 0, y: 0 };
+    this.gaze = { x: from.x + (aim.x - from.x) * 0.4, y: from.y + (aim.y - from.y) * 0.4 };
+  };
+
   PipOverlayController.prototype.drawCurrentFrames = function () {
     var fIdx = this.reducedMotion ? 0 : this.frameIndex;
     var renderer = root.PipRenderer;
@@ -2111,7 +2186,20 @@
     if (this.ui.canvas && (this.view === 'paper' || this.view === 'popout' || this.view === 'document_pip' || this.view === 'video_pip')) {
       if (renderer && typeof renderer.renderHabitat === 'function') {
         try {
+          var cues = roomCues({
+            tick: this.tick, now: Date.now(), lastInputAt: this.lastInputAt, view: this.view,
+            arrivedTick: this.arrivedTick, backTick: this.backTick,
+            glassFrom: this.glassTimer ? this.glassFrom : null, glassUntil: this.glassTimer ? this.glassUntil : null
+          });
           var rendered = renderer.renderHabitat(this.ui.canvas, {
+            tick: this.tick,
+            minute: new Date().getMinutes(),
+            idle: cues.idle,
+            arrived: cues.arrived,
+            back: cues.back,
+            glassAge: cues.glassAge,
+            glassLeft: cues.glassLeft,
+            gaze: this.gaze,
             character: this.character,
             facts: this.facts,
             decision: this.decision,
@@ -2294,6 +2382,8 @@
     isSafeCopy: isSafeCopy,
     speechNodes: speechNodes,
     usableCtas: usableCtas,
+    roomCues: roomCues,
+    visitorsRose: visitorsRose,
     miniIconStateFor: miniIconStateFor
   };
 }));

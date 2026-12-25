@@ -7,9 +7,18 @@
 - Each board gets a room with a stable window, furniture and rug. Parcels, a broom and other details reflect the work on that board.
 - Pat Pip to bring its paws up to the glass. Reduced motion holds a still pose.
 - Visitors from Footfall appear outside. Lookout changes the signs in the room without sending another alert. Veil closes the curtains.
+- Every room has small movements of its own, such as a pendulum, a flickering stove or a blinking owl. Each pose plays at its own pace.
+- Pip comes up to the glass and ducks away again instead of appearing at once, and its eyes follow your pointer while it is there.
+- Pip notices a new visitor, naps while you are away and waves when you come back. It no longer waves on a timer.
+- The sun, moon and pendulum clock follow your time of day. Frost edges the window when it is freezing.
+- A bell swings on the site sign for ten minutes after Lookout closes an outage.
 
 ### Fixed
 
+- With no forecast, the window shows only day or night. It used to draw a sun.
+- A street or house nobody counts no longer looks like one with no visitors, and more than three visitors get a plus sign.
+- The speech bubble points up at Pip instead of down at the toolbar.
+- Reduced motion stops the animation clock instead of running it for nothing.
 - Pip's window shows Windowsill's weather. Pip waited for a state Windowsill never sends, so the sky was always the fallback. Fahrenheit places are converted, and an unknown weather code is no longer called rain.
 - When Pip names a card, the board and the card each have their own link. "Too many irons" now offers the card before the WIP page.
 - Buttons with nowhere to go are no longer drawn. They used to open Pip Studio.

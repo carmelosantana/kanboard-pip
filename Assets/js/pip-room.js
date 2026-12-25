@@ -22,12 +22,12 @@
       rug: (seed >>> 26) % 4
     }
   }
-  const packages = { empty:0, calm:1, busy:4, overloaded:9, blocked:3, 'just shipped':0, stale:2, unknown:null }
+  const packages = { empty:0, calm:1, busy:4, overloaded:7, blocked:3, 'just shipped':0, stale:2, unknown:null }
   const reactions = { clear:'follow', cloudy:'lookout', rain:'rain', snow:'play', storm:'worry', fog:'squint', unknown:'puzzle' }
 
   function scene(state, values, weather) {
     if (state.safeCopy !== false || (values['veil.active'] !== undefined && values['veil.active'] !== false)) {
-      return {curtain:true}
+      return {curtain:true, still:state.reducedMotion === true}
     }
     const room = state.room || {}
     const id = room.project_id
@@ -43,12 +43,17 @@
     else if (read('finishes_7d') > 0 && open === 0) load = 'just shipped'
     else if (open === 0) load = 'empty'
 
+    const still = state.reducedMotion === true
+    const hour = values['time.hour']
+    const minute = Number.isInteger(state.minute) ? state.minute : 0
     const sky = weather.condition === 'other' ? 'unknown' : weather.condition || 'local'
     return {
       identity: identityFor(Number.isSafeInteger(id) ? id : 0), load, parcels: packages[load],
       weather: sky, night: weather.night, reaction: reactions[sky] || 'lookout',
       visitors: room.visitors, away: room.away, status: room.status, awayDown: room.away_down,
-      atGlass: state.atGlass === true, still: state.reducedMotion === true
+      time: Number.isInteger(hour) ? hour + minute / 60 : null, frost: values['weather.temp_band'] === 'cold',
+      idle: !still && state.idle === true, arrived: still ? null : state.arrived, back: still ? null : state.back,
+      atGlass: state.atGlass === true, still
     }
   }
 
@@ -123,12 +128,23 @@
       if(room.rug===3) for(let i=1;i<4;i++) oval(cx-5,82,8*i,i,i%2)
       for(let x=cx-32;x<cx+26;x+=6) { rect(x,89,3,1); rect(x,91,3,1) }
     }
-    function cat(x,y,pose,frame) {
-      const rows = sprite(pose,frame)
+    function cat(x,y,pose,since) {
+      const rows = sprite(pose,since)
       const scale = rows.length <= 26 && rows[0].length <= 32 ? 2 : 1
       oval(x,80,20,2)
-      stamp(x-Math.floor(rows[0].length*scale/2),y+1-rows.length*scale,rows,1,scale,1)
+      const X=x-Math.floor(rows[0].length*scale/2), Y=y+1-rows.length*scale
+      // The body clears a wider edge than a raindrop or a question mark in Pip's paws.
+      const body = rows.map((row,j) => [...row].map((p,i) => {
+        let near=0
+        for(let v=-1;v<2;v++) for(let u=-1;u<2;u++) near+=rows[j+v]?.[i+u]==='#'
+        return near>5 ? 'o' : '.'
+      }).join(''))
+      stamp(X,Y,body,1,scale,1+scale)
+      stamp(X,Y,rows,1,scale,1)
     }
+    // A slow swing of n pixels. Each thing gets its own pace, so nothing moves in step.
+    const sway = (pace,n=1,phase=0) => Math.round(n*Math.sin(tick/pace+phase))
+    const glint = (x,y,phase,c=1) => (tick+phase)%28<20 ? spark(x,y,c) : dot(x,y,c)
     interior()
     if(m.curtain) {
       box(33,11,94,56,1,0,3)
@@ -138,7 +154,7 @@
         rect(x+5,16,1,48)
       }
       rect(79,13,3,55)
-      cat(80,79,'sleep',0)
+      cat(80,79,'sleep',tick)
       return
     }
     const question = ['.###.','#...#','....#','...#.','..#..','.....','..#..']
@@ -162,6 +178,10 @@
       }
       mask = spans
       outside()
+      if(m.frost) for(let y=40;y<=61;y++) {
+        const deep=(y-38)>>1
+        for(let i=0;i<deep;i++) if((i*3+y*5)%7<4-(i>>2)) for(const d of [-1,1]) dot(cx+d*(spans[y]-i),y,0)
+      }
       if(room.window==='roundtop') {
         rect(cx-36,20,73,2)
         for(let x=-24;x<=24;x+=12) rect(cx+x,9,2,11)
@@ -192,15 +212,22 @@
       rect(cx-44,9,89,54,night)
       if(night) for(let i=0;i<32;i++) {
         const x=cx-40+(i*37)%81,y=11+(i*13)%28
+        // One star at a time dims.
+        if(i===(tick>>3)%32) continue
         if(i%9===0) spark(x,y,0); else dot(x,y,0)
       }
-      const sun = cx+10
-      if(sky==='clear' || sky==='cloudy' || sky==='local') {
-        oval(sun,23,6,6,fg)
-        if(night) oval(sun+3,21,5,5)
-        else for(let i=0;i<8;i++) {
-          const dx=Math.sin(i*Math.PI/4),dy=Math.cos(i*Math.PI/4)
-          line(sun+Math.round(8*dx),23+Math.round(8*dy),sun+Math.round(10*dx),23+Math.round(10*dy))
+      if(sky==='clear' || sky==='cloudy') {
+        // Rises on the left and sets on the right, whichever way the room faces.
+        const day = m.time===null ? 0.7 : Math.max(0,Math.min(1,night ? ((m.time+4)%24)/10 : (m.time-6)/14))
+        const sun = cx+(mirror?-1:1)*Math.round(24*day-12), top = 27-Math.round(5*Math.sin(Math.PI*day))
+        oval(sun,top,6,6,fg)
+        if(night) oval(sun+3,top-2,5,5)
+        else {
+          oval(sun,top,4,4,0)
+          for(let i=0;i<8;i++) {
+            const dx=Math.sin(i*Math.PI/4),dy=Math.cos(i*Math.PI/4)
+            line(sun+Math.round(8*dx),top+Math.round(8*dy),sun+Math.round(10*dx),top+Math.round(10*dy))
+          }
         }
       }
       function cloud(x,y,rain) {
@@ -213,7 +240,8 @@
       const drift=Math.round(Math.sin(tick/24)*4)
       if(sky==='clear') {
         cloud(cx-21+drift,26,false)
-        for(const [x,y] of [[-9,20],[-2,17],[-4,23]]) stamp(cx+x,y,['#...#','.#.#.','..#..'],fg)
+        if(!night) for(const [i,x,y] of [[0,-31,20],[1,-24,17],[2,-26,23]])
+          stamp(cx+x+drift,y,(tick+i*5)%16<3 ? ['.....','##.##','..#..'] : ['#...#','.#.#.','..#..'],fg)
       }
       if(['cloudy','rain','snow','storm'].includes(sky)) {
         cloud(cx-13+drift,24,sky==='storm')
@@ -253,8 +281,9 @@
         rect(cx-31,35,63,14,night)
         rect(cx-33,35,66,1,fg)
         for(let i=0;i<22;i++) rect(cx-29+(i*17)%51,37+(i*7)%12,3+i%5,1,fg)
-        for(let j=0;j<9;j++) rect(cx-13-Math.floor(j/2),24+j,1+Math.floor(j/2),1,fg)
-        rect(cx-19,33,11,2,fg)
+        const bob=sway(9)
+        for(let j=0;j<9;j++) rect(cx-13-Math.floor(j/2),24+j+bob,1+Math.floor(j/2),1,fg)
+        rect(cx-19,33+bob,11,2,fg)
       }
       if(sky==='fog') for(let i=0;i<8;i++) {
         const x=cx+(i*17)%26-34+drift
@@ -262,7 +291,7 @@
       }
       if(['storm','rain','snow'].includes(sky)) for(let i=0;i<36;i++) {
         const col=i%12, row=Math.floor(i/12)
-        const y=12+(row*10+(col*col+col*4)%11+tick*(sky==='snow'?1:2))%30
+        const y=12+(row*10+(col*col+col*4)%11+(sky==='snow'?tick>>1:tick))%30
         const x=cx-40+col*7+row*2+(sky==='snow'?0:Math.floor((30-y)/3))
         if(sky==='snow') {
           if(i%5===1) spark(x,y,fg); else rect(x,y,2,2,fg)
@@ -276,9 +305,14 @@
       for(let j=0;j<7;j++) rect(house-2-j,36+j,5+2*j,1)
       rect(house-7,43,15,7)
       if(m.awayDown) stamp(house-2,41,['.###.','.###.','.###.','..#..','.....','.##..','.##..'],0,1,0,true)
-      else for(let i=0;i<Math.min(3,m.away);i++) {
-        rect(house-5+4*i,44,3,4,0)
-        rect(house-4+4*i,44,1,4)
+      else if(m.away!=null) for(let i=0;i<3;i++) {
+        // A lit pane for each visitor elsewhere, a drawn blind for nobody. No panes: nobody is counting.
+        rect(house-5+4*i,44,3,i<m.away?4:1,0)
+        if(i<m.away) rect(house-4+4*i,44,1,4)
+      }
+      if(m.away>0 && !m.awayDown) for(let i=0;i<3;i++) {
+        const up=((tick>>1)+i*5)%15
+        rect(house+4+(up>>2),34-up,3,3,night); dot(house+5+(up>>2),35-up,fg); if(up>6) dot(house+6+(up>>2),34-up,fg)
       }
       if(sky==='snow') { line(house-8,41,house-2,35,0); line(house+2,35,house+8,41,0) }
       rect(cx-45,59,91,1)
@@ -286,6 +320,12 @@
       if(sky==='snow') {
         for(let x=-39;x<40;x+=4) oval(cx+x,61,3,1+Math.abs(x)%2,0)
       }
+      // A street lamp marks a lane somebody counts, so an empty one is news and no lamp means no answer.
+      if(m.visitors!=null) {
+        rect(cx-24,46,3,14,0); rect(cx-23,46,1,14); rect(cx-25,43,5,4,0); rect(cx-24,43,3,3); dot(cx-23,44,0)
+        if(night) for(const d of [-1,1]) { dot(cx-23+d*4,44,0); dot(cx-23+d*3,47,0) }
+      }
+      if(m.visitors>3) stamp(cx+21,44,['.#.','###','.#.'],1,1,1)
       for(let i=0;i<Math.min(m.visitors,3);i++) {
         const x=cx+10+i*7+Math.round(Math.sin(tick/9)*2)
         const walk = (i+Math.floor(tick/3))%2
@@ -294,9 +334,10 @@
     }
     function signal() {
       const down=m.status==='down', recovered=m.status==='recovered'
-      rect(9,0,1,10); rect(21,0,1,10)
-      rect(6,11,20,15)
-      box(5,9,20,15,1,+down,2)
+      const swing=recovered?sway(3):0
+      line(9,0,9+swing,10); line(21,0,21+swing,10)
+      rect(6+swing,11,20,15)
+      box(5+swing,9,20,15,1,+down,2)
       if(m.status==='unknown') stamp(mirror?13:12,13,question,1,1,0,true)
       if(m.status==='up') stamp(10,13,['.........#','........##','.......###','#.....###.','##...###..','###.###...','.#####....','..###.....'],1,1,0,true)
       if(down) {
@@ -304,13 +345,14 @@
         for(const d of [-1,1]) { line(15+d*12,15,15+d*16,13); line(15+d*12,18,15+d*16,20) }
       }
       if(recovered) {
-        stamp(10,12,['....##....','..######..','.##....##.','.##....##.','.##....##.','##########','##########','..........','....##....'])
-        spark(29,11); spark(30,21)
+        stamp(10+swing,12,['....##....','..######..','.##....##.','.##....##.','.##....##.','##########','##########','..........','....##....'])
+        glint(29,11,0); glint(30,21,14)
       }
     }
     glass()
-    function leaves(x,y,len) {
+    function leaves(X,y,len) {
       for(let i=0;i<len;i++) {
+        const x = X+(i>len/2 ? sway(13,1,X) : 0)
         const dir=i%2===0 ? 1 : -1
         rect(x,y+i*4,1,5)
         oval(x+dir*3,y+i*4+1,3,2)
@@ -320,7 +362,7 @@
     function plant(x,y,large=false) {
       const s=large?2:1
       for(const d of [-1,1]) for(let j=0;j<3;j++) {
-        const X=x+d*(2+3*j)*s,Y=y-(large?15-j*4:13-j*4)*s+(large?10:0)
+        const X=x+d*(2+3*j)*s+(j ? 0 : sway(11,1,x)),Y=y-(large?15-j*4:13-j*4)*s+(large?10:0)
         line(x,y,X,Y)
         oval(X,Y,3*s,2*s)
         line(X,Y,X+d*3*s,Y-2*s)
@@ -361,7 +403,7 @@
           box(7,27,32,45); rect(2,25,42,4); rect(2,69,42,4)
           for(let x=9;x<38;x+=2) rect(x,29,1,19)
           for(let y=48;y<69;y++) for(let x=8;x<38;x++) if((y+Math.abs(x-23))%9<4) dot(x,y)
-          rect(6,46,34,3); stamp(24,43,['.####.','##oo##','.####.'])
+          rect(6,46,34,3); stamp(20+sway(7,9),43,['.####.','##oo##','.####.'])
           break
         case 'gramophone':
           table(56,'records')
@@ -373,7 +415,10 @@
           }
           oval(13,38,7,12); oval(13,38,5,10,0); oval(15,39,3,7)
           line(19,33,29,37,0); line(19,44,27,40,0)
-          spark(39,30)
+          for(let i=0;i<2;i++) {
+            const up=((tick>>1)+i*13)%26
+            if(up<13) stamp(37+sway(4,1,i),42-up,['.##','.#.','.#.','##.','##.'],1,1,1)
+          }
           break
         case 'telescope':
           for(const dx of [-16,0,16]) for(let d=-1;d<2;d++) line(23+d,49,23+dx+d,77)
@@ -386,18 +431,21 @@
             if(i===16||i===29) rect(6+i,y-h+1,1,h*2-1,0)
           }
           oval(23,50,5,5); oval(23,50,2,2,0); dot(23,50)
-          spark(47,27); spark(34,18)
+          glint(47,27,0); glint(34,18,14)
           break
         case 'coffee pot':
           rect(32,0,8,51); rect(34,2,1,46,0); rect(31,21,10,3)
           rect(10,73,4,5); rect(34,73,4,5)
           rect(7,46,34,28); box(5,44,38,5,1,0,2)
           box(10,51,28,17,0,1)
-          for(let i=0;i<16;i++) rect(16+i,65-(i*3%8),1,2+i*3%8,0)
+          for(let i=0;i<16;i++) {
+            const h=2+i*3%8+sway(2,1,i*2)
+            rect(16+i,67-h,1,h,0)
+          }
           rect(16,70,16,1,0)
           oval(19,39,7,5); box(12,31,14,9,1,0,2); rect(12,37,14,6)
           rect(16,35,6,2); line(13,42,6,35); line(13,41,6,35)
-          for(let i=0;i<4;i++) rect(7+(i%2),24+i*2,1,2)
+          for(let i=0;i<4;i++) rect(7+((i+(tick>>2))%2),24+i*2,1,2)
           break
         case 'fern':
           table(56,'open')
@@ -414,22 +462,26 @@
               rect(10+5*i,y-3,2,1,i%3===1?0:1)
             }
           }
-          stamp(26,23,['#.........#','##..###..##','###########','#ooo###ooo#','#o#o###o#o#','#ooo###ooo#','#####o#####','.####o####.','.##o###o##.','.####o####.','..#######..','...##.##...'],1,1,1)
+          // Wide awake. It watches the street when somebody is there.
+          stamp(26,23,['#.........#','##..###..##','###########',...(tick%46>43
+            ? ['###########','#ooo###ooo#','###########']
+            : ['#ooo###ooo#',m.visitors>0 && tick%46>16?'#oo####oo##':'#o#o###o#o#','#ooo###ooo#']),'#####o#####','.####o####.','.##o###o##.','.####o####.','..#######..','...##.##...'],1,1,1)
           break
         case 'goldfish':
           table(60)
           box(4,32,39,28,1,0,2); rect(4,31,39,4); rect(6,38,35,1)
           shade(6,55,35,3)
           stamp(13+Math.round(3*Math.sin(tick/9)),43,['......####....','#...########..','##.#######o##.','##############','##.##########.','#...#######...','.......##.....'])
-          box(31,41,3,3); dot(28,39); leaves(10,48,2); leaves(35,49,2)
+          box(31,53-(tick>>1)%14,3,3); dot(28,51-((tick>>1)+6)%14); leaves(10,48,2); leaves(35,49,2)
           break
         case 'antenna':
           table(57,'open')
           line(11,23+7,23,39); line(23,39,40,18)
           oval(40,18,2,2); oval(11,30,2,2)
+          if(tick%40<20) for(let i=0;i<=(tick%40>>2)%3;i++) for(const d of [-1,1]) rect(40+d*(4+i*2),17-i,1,3+i*2)
           box(5,37,36,21,1,0,3)
           oval(16,47,7,7); shade(11,43,11,9,2,0)
-          box(25,42,11,5); rect(28,43,1,3)
+          box(25,42,11,5); rect(30+sway(15,3),43,1,3)
           for(const x of [27,34]) { oval(x,51,2,2); dot(x,51,0) }
           break
         case 'dress':
@@ -439,7 +491,7 @@
             rect(23-w,32+j,2*w+1,1)
           }
           rect(17,44,13,2,0)
-          for(const x of [-11,-5,0,5,11]) line(23+Math.round(x/3),50,23+x,64,0)
+          for(const x of [-11,-5,0,5,11]) line(23+Math.round(x/3),50,23+x+sway(10),64,0)
           for(let y=35;y<43;y+=3) dot(23,y,0)
           break
         case 'score':
@@ -448,6 +500,8 @@
           for(let i=0;i<10;i++) {
             rect(6+4*i,58,3,6,0); if(i%3) rect(5+4*i,57,3,4)
           }
+          // It plays itself a phrase, then rests.
+          if(tick%70<36) rect(6+4*[2,4,6,5,3,7][(tick%70)/6|0],62,3,2)
           for(const x of [14,24]) {
             box(x,38,11,14); rect(x+3,41,6,1);rect(x+2,44,6,1);rect(x+2,47,4,1)
           }
@@ -461,25 +515,32 @@
             dot(19-i,31+i,0)
           }
           for(let x=12;x<38;x+=5) rect(x,50,2,2,0)
-          rect(24,24,9,4); rect(31,25,2,2,0)
+          rect(24,24,5,4); rect(29,24+sway(2),4,4); rect(31,25+sway(2),2,2,0)
           break
         case 'landscape':
           for(const d of [-1,1]) for(let i=-1;i<2;i++) line(23+i,26,23+d*15+i,77)
           rect(22,26,3,48)
           box(5,33,37,28,1,0,2)
           oval(30,41,4,4)
+          // Painted from life: a moon by night, and still wet.
+          if(+m.night) oval(32,40,3,3,0)
           for(let i=0;i<31;i++) {
             const h=Math.max(3,16-Math.abs(9-i),10-Math.abs(25-i))
             rect(8+i,58-h,1,h); if(i%2) dot(8+i,60-h,0)
           }
           rect(3,61,41,3)
+          rect(14,64,3,9,0); rect(15,64,1,1+((tick>>2)%7))
           break
         case 'cuckoo':
           rect(14,43,20,34); rect(10,74,28,4); box(17,48,14,24)
-          line(24,49,24,65); oval(24,65,4,4)
+          {
+            const swing=sway(2.5,2)
+            line(24,49,24+swing,64); oval(24+swing,64,3,3)
+          }
           for(let i=0;i<17;i++) rect(24-i,20+i,2*i+1,1)
           oval(24,39,12,12); oval(24,39,9,9,0)
-          line(24,39,24,32); line(24,39,29,41)
+          for(const [turn,len] of m.time===null ? [] : [[m.time/12,5],[m.time%1,7]])
+            line(24,39,24+(mirror?-1:1)*Math.round(len*Math.sin(turn*2*Math.PI)),39-Math.round(len*Math.cos(turn*2*Math.PI)))
           for(const d of [-1,1]) { dot(24,39+d*8); dot(24+d*8,39) }
           break
       }
@@ -487,10 +548,11 @@
     if(room.hanging===0) { leaves(154,5,8); leaves(146,5,4) }
     if(room.hanging===1) {
       rect(151,0,1,18); oval(151,21,7,6); rect(142,22,18,2); oval(151,25,3,2)
+      if(+m.night) for(const d of [-1,0,1]) line(151+d*6,29,151+d*8,32)
     }
     if(room.hanging===2) { leaves(155,5,12); leaves(148,5,7); leaves(141,5,3) }
     if(room.hanging===3) {
-      for(const [x,h] of [[146,14],[156,23],[151,32]]) { rect(x,0,1,h); spark(x,h); oval(x,h,1,2) }
+      for(const [x,h] of [[146,14],[156,23],[151,32]]) { const X=x+sway(12,1,x); line(x,0,X,h); spark(X,h); oval(X,h,1,2) }
     }
     if(room.hanging===4) {
       line(150,4,150,12); oval(150,17,7,6); oval(150,21,5,5)
@@ -515,7 +577,7 @@
       line(149,47,139,74); line(150,47,140,74)
       for(let i=0;i<6;i++) line(137+i,73,131+i*2,83)
       rect(136,75,7,2)
-      spark(128,72); spark(136,78); spark(139,65)
+      glint(128,72,0); glint(136,78,9); glint(139,65,18)
     } else if(m.load==='unknown') {
       box(123,61,27,23,1,0,2)
       shade(125,63,23,19,3); rect(129,64,15,16,0); stamp(132,65,question,1,2,0,true)
@@ -525,11 +587,12 @@
         if(i) line(x-16,8+Math.round(Math.sin((i-1)*Math.PI/6)*10),x,y)
         for(let j=0;j<8;j++) rect(x-4+(j>>1),y+j,9-2*(j>>1),1)
       }
-      for(const [x,y] of [[52,56],[57,47],[114,41],[107,34],[124,76],[139,66]]) spark(x,y)
+      for(const [x,y] of [[52,56],[57,47],[114,41],[107,34],[124,76],[139,66]]) glint(x,y,x)
     } else {
       for(let j=0;j<m.parcels;j++) {
         const col=j%2,row=j>>1
-        parcel(120+19*col+(row%2)*2,71-row*13+col,j)
+        // The one on top of an overloaded stack never quite settles.
+        parcel(120+19*col+(row%2)*2+(j===6 ? 8+sway(3) : 0),71-row*13+col,j)
       }
       if(m.load==='overloaded'||m.load==='busy') {
         for(let j=0;j<(m.load==='busy'?2:5);j++) {
@@ -550,23 +613,24 @@
         }
         oval(128,65,9,9); oval(128,65,7,7,0)
         line(128,65,128,60); line(128,65,132,68)
+        const drop=50+sway(16,5)
+        line(152,44,152,drop); rect(151,drop,3,2); dot(150,drop+2); dot(154,drop+2)
       }
     }
 
     if (m.atGlass) return
-    // The brain owns active poses. Between actions Pip watches the weather and follows visitors.
-    const beat = tick % 84
+    // The brain owns active poses. Between them Pip looks out, minds the load and rests.
+    // Pip waves only at somebody: a visitor who just turned up, or you coming back.
     const ambient = !model.pose || ['groom','lookout','walk','rain'].includes(model.pose)
-    let pose = model.pose
-    if (ambient) {
-      if (beat < 24) pose = m.visitors && beat > 10 ? 'lookout' : m.reaction
-      else if (beat < 38) pose = 'lookout'
-      else if (beat < 46) pose = 'wave'
-      else if (beat < 68) pose = ({empty:'stretch', busy:'read', overloaded:'stress', blocked:'worry',
-        stale:'clock', unknown:'puzzle', 'just shipped':'hop'})[m.load] || model.pose
-    }
-    const lean = ambient ? Math.max(0,Math.min(3,beat-10,25-beat)) : 0
-    cat(cx-8+lean,79-lean,pose,model.frame)
+    const beats = [[0,m.reaction], [26,'breathe'], [28,'lookout'], [66,'breathe'], [68,({empty:'stretch', busy:'read',
+      overloaded:'stress', blocked:'worry', stale:'clock', unknown:'puzzle', 'just shipped':'hop'})[m.load] || 'breathe'], [92,'breathe'], [94,model.pose || 'groom']]
+    let beat = tick % 168, script = beats
+    if (m.idle) { script = [[0,'doze']]; beat = tick }
+    if (m.arrived >= 0 && m.arrived < 26 && m.arrived != null) { script = [[0,'lookout'], [14,'wave'], [24,'breathe']]; beat = m.arrived }
+    if (m.back >= 0 && m.back < 18 && m.back != null) { script = [[0,'stretch'], [6,'wave'], [16,'breathe']]; beat = m.back }
+    const [from,pose] = ambient ? script.filter(([at]) => at<=beat).pop() : [0,model.pose]
+    const lean = ambient && pose==='lookout' ? Math.max(0,Math.min(3,beat-from,(script===beats?66:14)-beat)) : 0
+    cat(cx-8+lean,79-lean,pose,ambient ? beat-from : tick)
   }
 
   const api = {scene, draw, identityFor}
