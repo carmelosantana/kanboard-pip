@@ -64,6 +64,8 @@ $pageTitle = isset($title) && is_string($title) && $title !== '' ? $title : t('P
     </main>
     <?= $this->asset->js('plugins/Pip/Assets/js/pip-engine.js') ?>
     <?= $this->asset->js('plugins/Pip/Assets/js/pip-copy.js') ?>
+    <?= $this->asset->js('plugins/Pip/Assets/js/pip-room.js') ?>
+    <?= $this->asset->js('plugins/Pip/Assets/js/pip-glass.js') ?>
     <?= $this->asset->js('plugins/Pip/Assets/js/pip-renderer.js') ?>
     <?= $this->asset->js('plugins/Pip/Assets/js/pip-overlay.js') ?>
 </body>

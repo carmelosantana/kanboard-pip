@@ -20,6 +20,22 @@ Kanboard can prove, and it never dies.
 
 One server revision serves every view and tab. A hidden tab never wins over a visible one.
 
+## The window seat
+
+Every board keeps its own room as you move between boards. The dashboard uses a shared room for
+your visible projects. A broom marks an empty board, parcels collect as work builds up, a lock
+marks a blocker, and a dusty clock marks a stalled card. Select the board name or card title in
+Pip’s speech to go there. Click the room or use **Pat** for six seconds at the glass. Reduced
+motion keeps the pose still.
+
+- Windowsill supplies the cached sky. With no forecast, the window follows local day and night.
+- Footfall counts active visitors over five minutes per enabled site. Up to three walkers pass
+  this board and up to three panes light up across the street for other boards.
+- Lookout hangs a check for up, an exclamation mark for down or a question mark for uncertain
+  status. An exclamation mark in the distant house means another board has a site down.
+  These signs have no effect on mood, alerts or XP.
+- Veil closes the curtains and removes the room details and links.
+
 ## Studio
 
 **Pip Studio** (`?controller=PipController&action=show&plugin=Pip`) is the pet's full page: stage,

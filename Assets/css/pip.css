@@ -720,6 +720,24 @@ body:has(#modal-overlay) .pip-ghost-layer {
   box-shadow: 2px 0 var(--pip-ink), 4px 0 var(--pip-ink), 0 2px var(--pip-ink), 2px 2px var(--pip-ink), 0 4px var(--pip-ink);
 }
 
+a.pip-mention,
+a.pip-mention:visited {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+a.pip-mention:hover {
+  background: var(--pip-ink);
+  color: var(--pip-paper);
+}
+
+a.pip-mention:focus-visible {
+  outline: 2px solid var(--pip-ink);
+  outline-offset: 2px;
+}
+
 .pip-speech,
 .pip-bubble__text,
 .pip-nudge__text {

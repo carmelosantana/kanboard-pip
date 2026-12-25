@@ -230,7 +230,8 @@ class EcosystemAdapter extends Base
             $s = $this->svc('windowsillService');
             if (!is_object($s) || !method_exists($s, 'cached')) return $none;
             $v = $s->cached($userId);
-            if (!is_array($v) || ($v['state'] ?? '') !== 'ready' || !is_array($v['forecast']['current'] ?? null)) return $none;
+            // Windowsill keeps a forecast in the view only while it is under a day old, whatever the state is called.
+            if (!is_array($v) || !in_array($v['state'] ?? '', ['fresh', 'stale', 'pending'], true) || !is_array($v['forecast']['current'] ?? null)) return $none;
             $cur = $v['forecast']['current'];
             $code = $cur['code'] ?? null; if (!is_numeric($code)) return $none;
             $code = (int) $code; $isDay = ($cur['is_day'] ?? true) !== false;
@@ -240,12 +241,75 @@ class EcosystemAdapter extends Base
                 $code === 45, $code === 48 => 'fog',
                 $code === 95, $code === 96, $code === 99 => 'storm',
                 $code === 71, $code === 73, $code === 75, $code === 77, $code === 85, $code === 86 => 'snow',
-                default => 'rain',
+                $code >= 51 && $code <= 67, $code >= 80 && $code <= 82 => 'rain',
+                default => 'other',
             };
             $temp = $cur['temp'] ?? null;
+            if (is_numeric($temp) && ($v['location']['units'] ?? 'metric') === 'us') $temp = ($temp - 32) * 5 / 9;
             $band = is_numeric($temp) ? ($temp < 0 ? 'cold' : ($temp < 10 ? 'cool' : ($temp < 20 ? 'mild' : ($temp < 28 ? 'warm' : 'hot')))) : null;
             return ['condition' => $cond, 'is_night' => !$isDay, 'temp_band' => $band];
         } catch (\Throwable) { return $none; }
+    }
+
+    /** Room decoration only. Never send a site, monitor, URL or visitor identifier to the client. */
+    public function room(int $userId, array $visible, int $current, int $now): array {
+        $room = ['project_id' => $current, 'visitors' => null, 'away' => null, 'status' => null, 'away_down' => false];
+        if (!$visible || $userId <= 0) return $room;
+
+        $footfall = $this->svc('footfallAccess');
+        $report = $this->svc('footfallReport');
+        try {
+            if ($report && $footfall && $footfall->userId() === $userId) {
+                foreach ($this->configuredProjects('footfall_sites', $visible) as $id) {
+                    $bucket = $id === $current ? 'visitors' : 'away';
+                    foreach ($footfall->sites($id) as $site) {
+                        if (empty($site['enabled'])) continue;
+                        // Footfall's five-minute active window, summed per site.
+                        $count = $report->active((int) $site['id'], $now);
+                        $room[$bucket] = ($room[$bucket] ?? 0) + $count;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            $room['visitors'] = $room['away'] = null;
+        }
+
+        $access = $this->svc('lookoutAccess');
+        $overview = $this->svc('lookoutOverview');
+        $monitors = $this->svc('lookoutMonitors');
+        try {
+            if ($access && $overview && $monitors && $access->userId() === $userId) {
+                $stale = $overview->engine($now)['stale'] ?? true;
+                foreach ($this->configuredProjects('lookout_monitors', $visible) as $id) {
+                    if (!$access->may('read', $id)) continue;
+                    $stopped = $stale || $overview->stopped($id) !== null;
+                    foreach ($monitors->forProject($id) as $monitor) {
+                        $status = $stopped ? 'unknown' : $monitors::status($monitor, $now);
+                        if ($id !== $current) {
+                            if ($status === 'down') $room['away_down'] = true;
+                        } elseif ($status === 'down') {
+                            $room['status'] = 'down';
+                            break;
+                        } elseif ($status !== 'up') {
+                            $room['status'] = 'unknown';
+                        } else {
+                            $room['status'] ??= 'up';
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            $room['status'] = 'unknown';
+            $room['away_down'] = false;
+        }
+        return $room;
+    }
+
+    /** Skip per-project service calls for boards without any sites. Access is checked again by each plugin. */
+    private function configuredProjects(string $table, array $visible): array {
+        if (count($visible) <= 2) return $visible;
+        $rows = $this->db->table($table)->columns('project_id')->in('project_id', $visible)->findAll();
+        return array_intersect($visible, array_column($rows, 'project_id'));
     }
 
     /** Post-decision flavor only. Returns null under safe copy or when AiConnector is unavailable. */

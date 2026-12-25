@@ -179,6 +179,8 @@ final class PluginTest extends TestCase
         $this->assertSame([
             'plugins/Pip/Assets/js/pip-engine.js',
             'plugins/Pip/Assets/js/pip-copy.js',
+            'plugins/Pip/Assets/js/pip-room.js',
+            'plugins/Pip/Assets/js/pip-glass.js',
             'plugins/Pip/Assets/js/pip-renderer.js',
             'plugins/Pip/Assets/js/pip-ghost.js',
             'plugins/Pip/Assets/js/pip-overlay.js',

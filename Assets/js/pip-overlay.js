@@ -199,6 +199,45 @@
     };
   }
 
+  /** Speech parts as nodes: text stays text, and the card's title links to that card. No markup is parsed. */
+  function speechNodes(doc, parts, mention, outside) {
+    function linkFor(text, target) {
+      var url = target && target.url;
+      if (typeof url !== 'string' || !/^(?:\?|\/(?![\/\\]))/.test(url) || /[\x00-\x1f]/.test(url)) {
+        return doc.createTextNode(text);
+      }
+      var link = doc.createElement('a');
+      link.setAttribute('class', 'pip-mention');
+      link.setAttribute('href', url);
+      if (outside) {
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener');
+      }
+      link.append(text);
+      return link;
+    }
+    var nodes = parts.map(function (part) {
+      return part.slot === 'title' ? linkFor(part.text, mention) : doc.createTextNode(part.text);
+    });
+    if (mention && mention.project && parts.some(function (part) { return part.slot === 'title'; })) {
+      nodes.unshift(linkFor(mention.project.label, mention.project), doc.createTextNode(' · '));
+    }
+    return nodes;
+  }
+
+  /** Buttons that do something: care and snooze always, the rest only with a page to open. */
+  function usableCtas(ctas, targets, bosunInboxUrl) {
+    return ctas.filter(function (key) {
+      if (['snooze', 'dismiss', 'feed', 'praise'].indexOf(key) >= 0) {
+        return true;
+      }
+      if (key === 'review_finding' || key === 'open_bosun_inbox') {
+        return Boolean(targets[key] || targets.bosun_inbox || bosunInboxUrl);
+      }
+      return typeof targets[key] === 'string' && targets[key] !== '';
+    });
+  }
+
   function isSafeCopy(payload, facts) {
     if (isObject(payload) && hasOwn(payload, 'safe_copy')) {
       return payload.safe_copy !== false;
@@ -526,7 +565,9 @@
       'class': 'pip-habitat-canvas',
       'width': '240',
       'height': '120',
-      'aria-label': 'Pip habitat'
+      'role': 'button',
+      'tabindex': '0',
+      'aria-label': 'Pat Pip'
     });
     stageWrap.append(canvas);
 
@@ -642,6 +683,12 @@
     this.on(btnVideoPip, 'click', function () { self.openVideoPip(); });
     this.on(btnPat, 'click', function () { self.interact('pat'); });
     this.on(canvas, 'click', function () { self.interact('pat'); });
+    this.on(canvas, 'keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) self.interact('pat');
+      }
+    });
     this.on(pill, 'click', function () { self.setView('paper'); });
     this.on(detachedReturn, 'click', function () { self.closeAllPipAndRestore(); });
     this.on(bosunBtn, 'click', function () { self.handleBosunClick(); });
@@ -1341,13 +1388,15 @@
 
     // Speech bubble via PipCopy (Veil-safe guaranteed).
     var copyVars = {};
+    var mention = !safeCopy && isObject(this.payload && this.payload.mention) ? this.payload.mention : null;
     if (!safeCopy) {
       if (isObject(this.payload && this.payload.copy_vars)) {
         copyVars = Object.assign({}, this.payload.copy_vars);
       }
-      var uiCtx = isObject(this.payload && this.payload.ui_context) ? this.payload.ui_context : null;
-      if (uiCtx && isObject(uiCtx.stale_target) && typeof uiCtx.stale_target.title === 'string' && !copyVars.title) {
-        copyVars.title = uiCtx.stale_target.title;
+      // The server pairs each line with the card it names, so title, days and link are always the same task.
+      if (mention) {
+        copyVars.title = mention.label;
+        copyVars.days = mention.days;
       }
       if (!copyVars.days && typeof facts['board.current.oldest_wip_days'] === 'number') {
         copyVars.days = Math.round(facts['board.current.oldest_wip_days']);
@@ -1358,19 +1407,26 @@
         copyVars.count = facts['cadence.due_checkins'];
       }
     }
-    var speechText = 'Pip is here.';
-    if (root.PipCopy && typeof root.PipCopy.renderCopy === 'function') {
-      speechText = root.PipCopy.renderCopy(decision.template_key || 'pet.idle_groom', safeCopy, copyVars);
+    var speech = [{ text: 'Pip is here.' }];
+    if (root.PipCopy && typeof root.PipCopy.renderParts === 'function') {
+      speech = root.PipCopy.renderParts(decision.template_key || 'pet.idle_groom', safeCopy, copyVars);
     } else if (!safeCopy && typeof (this.payload && this.payload.copy) === 'string') {
-      speechText = this.payload.copy;
+      speech = [{ text: this.payload.copy }];
     }
-    ui.speech.textContent = speechText;
+    // Rebuild only on a real change: a poll must not take focus from the link or re-announce the line.
+    var outside = Boolean(this.config.isPopout || this.view === 'document_pip');
+    var speechKey = JSON.stringify([speech, mention, outside]);
+    if (this.speechKey !== speechKey) {
+      this.speechKey = speechKey;
+      ui.speech.replaceChildren.apply(ui.speech, speechNodes(this.doc, speech, mention, outside));
+    }
 
     // CTAs (cleared immediately under Veil or when decision has none).
     ui.ctaBar.replaceChildren();
     if (!safeCopy && Array.isArray(decision.cta) && decision.cta.length > 0) {
       var self = this;
-      for (var i = 0; i < decision.cta.length; i++) {
+      var ctas = usableCtas(decision.cta, isObject(this.payload && this.payload.targets) ? this.payload.targets : {}, this.config.bosunInboxUrl);
+      for (var i = 0; i < ctas.length; i++) {
         (function (ctaKey) {
           var label = (root.PipCopy && root.PipCopy.CTAS && root.PipCopy.CTAS[ctaKey]) || ctaKey;
           var btn = el(self.doc, 'button', {
@@ -1382,7 +1438,7 @@
             self.handleCta(ctaKey);
           });
           ui.ctaBar.append(btn);
-        }(decision.cta[i]));
+        }(ctas[i]));
       }
     }
 
@@ -1426,10 +1482,6 @@
     }
     if (typeof targets[ctaKey] === 'string' && targets[ctaKey] && !this.safeCopy) {
       root.location.assign(targets[ctaKey]);
-      return;
-    }
-    if (this.config.endpoints.studio) {
-      root.location.assign(this.config.endpoints.studio);
     }
   };
 
@@ -1482,6 +1534,14 @@
 
   PipOverlayController.prototype.interact = function (action, extra) {
     var self = this;
+    if (action === 'pat' && !this.safeCopy) {
+      if (this.glassTimer) root.clearTimeout(this.glassTimer);
+      this.glassTimer = root.setTimeout(function () {
+        self.glassTimer = null;
+        self.drawCurrentFrames();
+      }, 6000);
+      this.drawCurrentFrames();
+    }
     var mappedAction = action === 'view' ? 'set_view' : (action === 'character' ? 'set_character' : action);
     var fields = { action: mappedAction };
     if (isObject(extra)) {
@@ -2051,14 +2111,31 @@
     if (this.ui.canvas && (this.view === 'paper' || this.view === 'popout' || this.view === 'document_pip' || this.view === 'video_pip')) {
       if (renderer && typeof renderer.renderHabitat === 'function') {
         try {
-          renderer.renderHabitat(this.ui.canvas, {
+          var rendered = renderer.renderHabitat(this.ui.canvas, {
             character: this.character,
             facts: this.facts,
             decision: this.decision,
             frame: fIdx,
             safeCopy: this.safeCopy,
+            room: !this.safeCopy && this.payload && this.payload.ui_context && this.payload.ui_context.room,
+            atGlass: Boolean(this.glassTimer),
             reducedMotion: this.reducedMotion
           });
+          var room = rendered.model.room;
+          var label = 'Pat Pip';
+          if (room && room.curtain) label += '. Curtains closed.';
+          else if (room) {
+            label += room.atGlass ? '. Paws against the glass.' : '. ' + room.identity.furniture + ', ' + room.load + ' room.';
+            label += ' ' + (room.night ? 'Night' : 'Day') + (room.weather === 'local' ? '.' : ', ' + room.weather + '.');
+            if (room.visitors != null) label += ' Active visitors here: ' + room.visitors + '.';
+            if (room.away != null) label += ' Active visitors elsewhere: ' + room.away + '.';
+            if (room.status) label += ' Site status: ' + room.status + '.';
+            if (room.awayDown) label += ' A site on another board is down.';
+          }
+          if (this.ui.canvas.getAttribute('aria-label') !== label) {
+            this.ui.canvas.setAttribute('aria-label', label);
+            this.ui.canvas.title = label;
+          }
         } catch (_err) {
           renderHabitatFallback(this.ui.canvas, this.character, this.facts, this.decision, fIdx);
         }
@@ -2134,6 +2211,7 @@
 
   PipOverlayController.prototype.destroy = function () {
     this.destroyed = true;
+    if (this.glassTimer) root.clearTimeout(this.glassTimer);
     this.stopPolling();
     if (this.rafId && typeof root.cancelAnimationFrame === 'function') {
       root.cancelAnimationFrame(this.rafId);
@@ -2214,6 +2292,8 @@
     getInstance: function () { return activeInstance; },
     normalizeConfig: normalizeConfig,
     isSafeCopy: isSafeCopy,
+    speechNodes: speechNodes,
+    usableCtas: usableCtas,
     miniIconStateFor: miniIconStateFor
   };
 }));

@@ -778,7 +778,7 @@
       "tier": "nudge",
       "template_key": "pet.finish_one",
       "veil_key": "pet.safe.finish_one",
-      "cta": ["view_wip", "snooze"],
+      "cta": ["open_oldest", "view_wip", "snooze"],
       "min_dwell_s": 30,
       "cooldown_s": 14400,
       "weight": 1.6,

@@ -25,6 +25,8 @@ class PipController extends BaseController
     public const CARE_COOLDOWN_S = 30;
     public const LEDGER_DAYS = 30;
 
+    /** Actions whose line names the oldest card in progress. */
+    private const NAMES_STALE_CARD = ['knock', 'finish_one', 'wait_here'];
     private const THOUGHTS = ['pat' => 'praise', 'play' => 'play', 'feed' => 'meal'];
     private const CARE_AT = ['pat' => 'last_pat', 'play' => 'last_play', 'feed' => 'last_feed'];
     private const SETTINGS = ['view' => 'paper', 'hidden' => false, 'last_pat' => 0, 'last_play' => 0, 'last_feed' => 0];
@@ -616,9 +618,42 @@ class PipController extends BaseController
             'facts' => ['values' => $snapshot['values'], 'events' => []],
             'ui_context' => $ui,
             'targets' => $targets,
+            'mention' => $this->mention((string) ($tick['decision']['action'] ?? ''), $ui),
             'safe_copy' => $ui['safe_copy'],
             'characters' => self::characters(),
         ];
+    }
+
+    /**
+     * The card this action's line names, with its own link. Title, days and link always describe one task;
+     * a line about anything else gets no mention rather than an unrelated title.
+     *
+     * @return array{label: string, url: string, days: int, project: ?array}|null
+     */
+    private function mention(string $action, array $ui): ?array
+    {
+        $card = is_array($ui['stale_target'] ?? null) ? $ui['stale_target'] : [];
+        $taskId = (int) ($card['task_id'] ?? 0);
+        $label = trim((string) ($card['title'] ?? ''));
+        if (($ui['safe_copy'] ?? true) !== false || !in_array($action, self::NAMES_STALE_CARD, true) || $taskId <= 0 || $label === '') {
+            return null;
+        }
+        $projectId = (int) ($card['project_id'] ?? 0);
+        $project = $projectId > 0 ? $this->projectModel->getById($projectId) : [];
+        return [
+            'label' => $label,
+            'project' => empty($project['name']) ? null : [
+                'label' => (string) $project['name'],
+                'url' => str_replace('&amp;', '&', $this->helper->url->href('BoardViewController', 'show', ['project_id' => $projectId])),
+            ],
+            'url' => $this->taskUrl($taskId),
+            'days' => (int) round((float) ($card['days_in_progress'] ?? 0)),
+        ];
+    }
+
+    private function taskUrl(int $taskId): string
+    {
+        return str_replace('&amp;', '&', $this->helper->url->href('TaskViewController', 'show', ['task_id' => $taskId]));
     }
 
     private function safeTargets(array $ui, array $values): array
@@ -629,7 +664,7 @@ class PipController extends BaseController
         $targets = [];
         $staleTaskId = (int) ($ui['stale_target']['task_id'] ?? 0);
         if ($staleTaskId > 0) {
-            $targets['open_oldest'] = str_replace('&amp;', '&', $this->helper->url->href('TaskViewController', 'show', ['task_id' => $staleTaskId]));
+            $targets['open_oldest'] = $this->taskUrl($staleTaskId);
         }
         if (!empty($values['bosun.enabled'])) {
             $targets['review_finding'] = str_replace('&amp;', '&', $this->helper->url->href('InboxController', 'index', ['plugin' => 'AgentChat']));
@@ -765,6 +800,7 @@ class PipController extends BaseController
     {
         $ui += ['safe_copy' => true, 'stale_target' => [], 'bosun_top_finding' => []];
         $ui['safe_copy'] = $ui['safe_copy'] !== false;
+        if ($ui['safe_copy']) $ui['room'] = null;
         foreach (['stale_target' => ['task_id', 'project_id', 'title'], 'bosun_top_finding' => ['finding_id', 'watch_id', 'task_id']] as $target => $identifiers) {
             if (!is_array($ui[$target])) {
                 $ui[$target] = [];

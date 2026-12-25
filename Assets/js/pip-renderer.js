@@ -711,7 +711,23 @@
     var given = unbundle(character, state);
     var pack = resolveCharacter(given.character), model = sceneModel(given.state, options), scale = scaleOf(options, SCENE.scale);
     var scene = new Bitmap(SCENE.width, SCENE.height);
-    drawHabitat(scene, pack, model, { h: SCENE.height, ground: SCENE.height - 16, shelf: 30, line: 8 }, options);
+    var input = given.state || {};
+    var rooms = load('PipRoom', './pip-room.js');
+    if (rooms && (hasOwn(input, 'room') || input.safeCopy === true || input.atGlass)) {
+      var room = rooms.scene(input, input.values || input.facts || {}, model.weather);
+      var glass = room.atGlass && pack.id === 'pip' && load('PipGlass', './pip-glass.js');
+      if (!glass) room.atGlass = false;
+      model.room = room;
+      if (room.still || room.curtain) model.tick = model.frame = 0;
+      rooms.draw(scene.d, room, model.tick, function (pose, frame) {
+        var pet = room.curtain ? { stage: 'sprout', accessories: [] } : model;
+        return spriteRows(pack, Object.assign({}, pet, { pose: pose, frame: frame }), options);
+      }, model);
+      if (glass) glass.draw(scene, model, model.tick, room.still);
+      else if (!room.curtain) drawDrones(scene, model, { ground: 80 }, 102, options);
+    } else {
+      drawHabitat(scene, pack, model, { h: SCENE.height, ground: SCENE.height - 16, shelf: 30, line: 8 }, options);
+    }
     paint(ctx, scene, scale, true, false);
     return { width: scene.w, height: scene.h, scale: scale, model: model };
   }

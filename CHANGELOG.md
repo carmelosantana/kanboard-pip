@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Each board gets a room with a stable window, furniture and rug. Parcels, a broom and other details reflect the work on that board.
+- Pat Pip to bring its paws up to the glass. Reduced motion holds a still pose.
+- Visitors from Footfall appear outside. Lookout changes the signs in the room without sending another alert. Veil closes the curtains.
+
+### Fixed
+
+- Pip's window shows Windowsill's weather. Pip waited for a state Windowsill never sends, so the sky was always the fallback. Fahrenheit places are converted, and an unknown weather code is no longer called rain.
+- When Pip names a card, the board and the card each have their own link. "Too many irons" now offers the card before the WIP page.
+- Buttons with nowhere to go are no longer drawn. They used to open Pip Studio.
+- Only started cards are called "in progress", and a board with none falls back to your other boards.
+- Net inflow is measured per day. Three new cards in a week used to count as three a day and put Pip under pressure.
+- Night, quiet hours and weekends follow your Kanboard timezone instead of UTC.
+
 ## 0.1.0 — 2026-12-22
 
 - Add Pip, a 1-bit virtual pet that earns XP from the daily settlement of verified Kanboard work.

@@ -1201,3 +1201,33 @@ test('every class the Ghost walker builds is styled, and both scripts keep to th
     assert.ok(found.every((value) => value === PAPER || value === INK), `${rel}: ${found}`);
   }
 });
+
+test('a board keeps its room as work changes, with a distinct room for the next board', () => {
+  const view = (id, facts) => scene(facts, {}, { room: {project_id:id}, safeCopy:false });
+  const empty = view(9, {'board.current.open_tasks':0, 'board.global.pressure':1});
+  const busy = view(9, {'board.current.open_tasks':9, 'board.current.in_progress':4});
+  const other = view(15, {'board.current.open_tasks':0});
+  assert.equal(empty.result.model.room?.load, 'empty');
+  assert.equal(busy.result.model.room.load, 'busy');
+  assert.deepEqual(empty.result.model.room.identity, busy.result.model.room.identity);
+  assert.notEqual(key(empty.grid), key(busy.grid));
+  assert.notEqual(key(empty.grid), key(other.grid));
+  assert.equal(view(9, {}).result.model.room.load, 'unknown');
+  for (const [k,n,state] of [['blocked_count',1,'blocked'], ['stale_count',2,'stale'], ['pressure',0.65,'overloaded']]) {
+    assert.equal(view(9, {'board.current.open_tasks':8, ['board.current.'+k]:n}).result.model.room.load, state);
+  }
+});
+
+test('the room shows walkers, distant lights, monitor status, weather and a still close-up', () => {
+  const draw = (room, options={}, weather='rain') => key(scene({'weather.condition':weather,'board.current.open_tasks':2}, {},
+    {room:{project_id:9,...room},safeCopy:false,...options}).grid);
+  const base = draw({});
+  for (const data of [{visitors:2},{away:2},{status:'down'},{status:'unknown'},{away_down:true}]) {
+    assert.ok(base !== draw(data), JSON.stringify(data));
+  }
+  assert.ok(base !== draw({}, {}, 'snow'));
+  const close = {atGlass:true, reducedMotion:true};
+  assert.ok(base !== draw({}, close));
+  assert.ok(draw({}, close) === draw({}, {...close,tick:17,frame:17}));
+  assert.ok(draw({}, {safeCopy:true}) === draw({project_id:15,status:'down',visitors:2}, {safeCopy:true,atGlass:true}, 'snow'));
+});

@@ -46,7 +46,7 @@
     ['finish_one', 'Too many irons. Finishing “{title}” would lighten the load.', 'Too many irons. Finishing one card would lighten the load.'],
     ['study_knot', 'Pip found the knot. It is studying which thread pulls first.', 'Pip found the knot. It is studying which thread pulls first.'],
     ['free_drone', 'A bot is stuck on a blocker. Freeing it would help.', 'A bot is stuck on a blocker. Freeing it would help.'],
-    ['wait_here', 'This card has been sitting a while. Pip will wait here.', 'Some work has been sitting a while. Pip will wait here.'],
+    ['wait_here', '“{title}” has been sitting a while. Pip will wait here.', 'Some work has been sitting a while. Pip will wait here.'],
     ['knock', 'Knock knock. “{title}” has been in progress {days} days. Would a first step help?', 'Knock knock. A card has been in progress for days. Would a first step help?'],
     ['check_clock', 'Pip is checking the clock. Streaks like company.', 'Pip is checking the clock. Streaks like company.'],
     ['save_ribbon', 'The ribbon is fraying. One finished card would save it.', 'The ribbon is fraying. One finished card would save it.'],
@@ -191,6 +191,17 @@
     });
   }
 
+  // The same line as fill(), cut at {title} so a caller can link the card it names.
+  function split(template, vars) {
+    var parts = [];
+    template.split(/(\{title\})/).forEach(function (piece) {
+      if (piece) {
+        parts.push(piece === '{title}' ? { text: fill(piece, vars), slot: 'title' } : { text: fill(piece, vars) });
+      }
+    });
+    return parts;
+  }
+
   // The safe twin of a template key: pet.knock -> pet.safe.knock.
   function safeKey(key) {
     if (!own(TEMPLATES, key)) {
@@ -220,6 +231,13 @@
       return key ? TEMPLATES[key] : NEUTRAL;
     }
     return own(TEMPLATES, templateKey) ? fill(TEMPLATES[templateKey], vars) : NEUTRAL;
+  }
+
+  /** renderCopy as plain-text parts; the part holding the card's title has slot 'title'. Never any under safe copy. */
+  function renderParts(templateKey, safeCopy, vars) {
+    return safeCopy === false && own(TEMPLATES, templateKey)
+      ? split(TEMPLATES[templateKey], vars)
+      : [{ text: renderCopy(templateKey, safeCopy, vars) }];
   }
 
   /**
@@ -275,6 +293,7 @@
     TEMPLATES: TEMPLATES,
     CTAS: CTAS,
     renderCopy: renderCopy,
+    renderParts: renderParts,
     explainTrace: explainTrace
   });
 }));
