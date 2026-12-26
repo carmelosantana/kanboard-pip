@@ -276,9 +276,15 @@
     this.els.notice.removeAttribute('hidden');
   };
 
+  /** The overlay's channel: one per installation and user. Keep in step with channelFor() in pip-overlay.js. */
+  function channelFor(c) {
+    return (typeof c.channel === 'string' && c.channel ? c.channel : 'pip:bus')
+      + ':' + (typeof c.asset_base === 'string' ? c.asset_base : '') + ':' + Number(c.user_id || c.userId || 0);
+  }
+
   PipStudioController.prototype.initBus = function () {
     var self = this;
-    var channelName = (this.config && this.config.channel) || 'pip:bus';
+    var channelName = channelFor(this.config || {});
     if (typeof root.BroadcastChannel === 'function') {
       try {
         this.bus = new root.BroadcastChannel(channelName);
@@ -510,13 +516,14 @@
     if (!this.config.endpoints || !this.config.endpoints.state || typeof root.fetch !== 'function') {
       return Promise.resolve();
     }
+    var seq = this.liveSeq = (this.liveSeq || 0) + 1;
     return root.fetch(this.config.endpoints.state, {
       credentials: 'same-origin',
       headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
     })
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (data) {
-        if (!isObject(data)) {
+        if (!isObject(data) || seq !== self.liveSeq) {
           return;
         }
         self.livePayload = data;
@@ -1232,6 +1239,7 @@
   return {
     NAMESPACES: NAMESPACES,
     namespaceOf: namespaceOf,
+    channelFor: channelFor,
     mount: mount,
     getInstance: function () { return activeStudio; }
   };

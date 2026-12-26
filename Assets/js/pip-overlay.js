@@ -107,6 +107,12 @@
     }
   }
 
+  // One browser can hold several installations and, over time, several users. Their tabs must not hear each other.
+  function channelFor(c) {
+    return (typeof c.channel === 'string' && c.channel ? c.channel : 'pip:bus')
+      + ':' + (typeof c.asset_base === 'string' ? c.asset_base : '') + ':' + Number(c.user_id || c.userId || 0);
+  }
+
   function normalizeConfig(rawConfig) {
     var c = isObject(rawConfig) ? rawConfig : {};
     var ep = isObject(c.endpoints) ? c.endpoints : {};
@@ -132,7 +138,7 @@
       characterUrl: c.character_url || c.characterUrl || (assetBase + 'characters/' + encodeURIComponent(charId) + '.json'),
       characterData: isObject(c.character_data) ? c.character_data : null,
       assetBase: assetBase,
-      channel: typeof c.channel === 'string' && c.channel ? c.channel : 'pip:bus',
+      channel: channelFor(c),
       pollIntervalMs: typeof c.poll_interval_ms === 'number' && c.poll_interval_ms >= 3000 ? c.poll_interval_ms : POLL_ACTIVE_MS,
       initialState: isObject(c.initial_state || c.initialState) ? (c.initial_state || c.initialState) : null,
       bosunInboxUrl: typeof c.bosun_inbox_url === 'string' ? c.bosun_inbox_url : '',
@@ -509,6 +515,9 @@
     this.bus = null;
     this.isLeader = false;
     this.leaderRelease = null;
+    this.leaderKey = LEADER_STORAGE_KEY + ':' + config.channel;
+    this.requestSeq = 0;
+    this.appliedSeq = 0;
     this.pollTimer = null;
     this.lagTimer = null;
     this.noticeTimer = null;
@@ -927,10 +936,17 @@
       }
     }
 
+    try {
+      // Pip 0.1.0 could leave a whole snapshot here.
+      if (root.localStorage) {
+        root.localStorage.removeItem('pip:bus:msg');
+      }
+    } catch (_err) {}
+
     // Fallback cross-tab notifications via storage events when BroadcastChannel is absent.
     if (!this.bus) {
       this.on(root, 'storage', function (ev) {
-        if (ev.key === 'pip:bus:msg' && ev.newValue) {
+        if (ev.key === self.config.channel + ':msg' && ev.newValue) {
           self.handleBusMessage(safeJsonParse(ev.newValue, null));
         }
       });
@@ -952,7 +968,7 @@
     }
     try {
       if (root.localStorage) {
-        root.localStorage.setItem('pip:bus:msg', JSON.stringify(msg));
+        root.localStorage.setItem(this.config.channel + ':msg', JSON.stringify(msg));
       }
     } catch (_err) {}
   };
@@ -963,7 +979,7 @@
 
     if (nav.locks && typeof nav.locks.request === 'function') {
       try {
-        nav.locks.request('pip:leader', { mode: 'exclusive' }, function () {
+        nav.locks.request('pip:leader:' + this.config.channel, { mode: 'exclusive' }, function () {
           if (self.destroyed) {
             return;
           }
@@ -987,9 +1003,9 @@
     var now = Date.now();
     try {
       if (root.localStorage) {
-        var cur = safeJsonParse(root.localStorage.getItem(LEADER_STORAGE_KEY), null);
+        var cur = safeJsonParse(root.localStorage.getItem(this.leaderKey), null);
         if (!cur || cur.id === this.tabId || (now - (cur.at || 0)) > LEADER_TTL_MS) {
-          root.localStorage.setItem(LEADER_STORAGE_KEY, JSON.stringify({ id: this.tabId, at: now }));
+          root.localStorage.setItem(this.leaderKey, JSON.stringify({ id: this.tabId, at: now }));
           this.isLeader = true;
         } else {
           this.isLeader = false;
@@ -1004,7 +1020,7 @@
   };
 
   PipOverlayController.prototype.handleBusMessage = function (msg) {
-    if (!isObject(msg) || msg.senderId === this.tabId) {
+    if (this.loggedOut || !isObject(msg) || msg.senderId === this.tabId) {
       return;
     }
     if (msg.type === 'logout') {
@@ -1020,16 +1036,11 @@
       return;
     }
     if (msg.type === 'state_revision') {
-      // TREE-SPEC: never pass veiled sensitive text across tabs; if revision advanced,
-      // adopt safe global snapshot or refetch own scoped view.
+      // TREE-SPEC: no state travels between tabs, only the fact that it changed. Each tab asks the server for its
+      // own scoped view, and a tab nobody looks at waits until it is visible again.
       var incomingRev = typeof msg.revision === 'number' ? msg.revision : 0;
-      if (incomingRev > this.revision + 1) {
-        this.fetchState('gap');
-        return;
-      }
-      if (msg.safe_copy === false && isObject(msg.payload) && (this.config.isPopout || this.config.projectId === msg.projectId)) {
-        this.applyServerPayload(msg.payload, false);
-      } else if (incomingRev >= this.revision) {
+      var watched = this.doc.visibilityState === 'visible' || this.view === 'document_pip' || this.view === 'video_pip';
+      if (incomingRev >= this.revision && watched) {
         this.fetchState('sync');
       }
       return;
@@ -1054,12 +1065,17 @@
 
   PipOverlayController.prototype.handleLogout = function () {
     this.loggedOut = true;
+    this.payload = null;
+    this.facts = extractFacts(null);
+    this.decision = extractDecision(null);
+    this.safeCopy = true;
     this.stopPolling();
     this.teardownGhost();
     this.teardownVideoPip();
     if (this.docPipWin && !this.docPipWin.closed) {
       try { this.docPipWin.close(); } catch (_err) {}
     }
+    this.renderState();
     if (this.ui.speech) {
       this.ui.speech.textContent = '';
     }
@@ -1240,6 +1256,7 @@
       return Promise.resolve(null);
     }
     var url = this.buildStateUrl();
+    var seq = ++this.requestSeq;
     return root.fetch(url, {
       method: 'GET',
       credentials: 'same-origin',
@@ -1256,8 +1273,8 @@
       return res.json();
     }).then(function (data) {
       if (isObject(data)) {
-        var shouldBroadcast = ['sync', 'gap', 'invalidate'].indexOf(_reason) < 0;
-        self.applyServerPayload(data, shouldBroadcast);
+        var shouldBroadcast = ['sync', 'invalidate'].indexOf(_reason) < 0;
+        self.applyAnswer(seq, data, shouldBroadcast);
       }
       self.schedulePoll();
       return data;
@@ -1290,7 +1307,7 @@
       if (self.isLeader) {
         try {
           if (root.localStorage) {
-            root.localStorage.setItem(LEADER_STORAGE_KEY, JSON.stringify({ id: self.tabId, at: Date.now() }));
+            root.localStorage.setItem(self.leaderKey, JSON.stringify({ id: self.tabId, at: Date.now() }));
           }
         } catch (_err) {}
         self.fetchState('poll');
@@ -1300,8 +1317,18 @@
     }, delay);
   };
 
+  /** Use an answer unless a later request was answered first: an old one may predate Veil. */
+  PipOverlayController.prototype.applyAnswer = function (seq, data, shouldBroadcast) {
+    if (seq < this.appliedSeq) {
+      return false;
+    }
+    this.appliedSeq = seq;
+    this.applyServerPayload(data, shouldBroadcast);
+    return true;
+  };
+
   PipOverlayController.prototype.applyServerPayload = function (data, shouldBroadcast) {
-    if (!isObject(data)) {
+    if (this.loggedOut || !isObject(data)) {
       return;
     }
     if (typeof data.csrf_token === 'string' && data.csrf_token) {
@@ -1351,10 +1378,7 @@
     if (shouldBroadcast) {
       this.broadcast({
         type: 'state_revision',
-        revision: this.revision,
-        projectId: this.config.projectId,
-        safe_copy: this.safeCopy,
-        payload: this.safeCopy ? null : data
+        revision: this.revision
       });
     }
   };
@@ -1544,7 +1568,7 @@
 
   PipOverlayController.prototype.postJson = function (url, payload) {
     var self = this;
-    if (typeof root.fetch !== 'function') {
+    if (this.loggedOut || typeof root.fetch !== 'function') {
       return Promise.resolve(null);
     }
     var body = Object.assign({ csrf_token: this.config.csrfToken }, payload || {});
@@ -1610,11 +1634,11 @@
       fields.project_id = this.config.projectId;
     }
 
+    var seq = ++this.requestSeq;
     return this.postJson(this.config.endpoints.interact, fields)
       .then(function (data) {
-        if (isObject(data) && (isObject(data.decision) || isObject(data.facts) || isObject(data.state))) {
-          self.applyServerPayload(data, true);
-        } else {
+        var hasState = isObject(data) && (isObject(data.decision) || isObject(data.facts) || isObject(data.state));
+        if (!hasState || !self.applyAnswer(seq, data, true)) {
           self.broadcast({ type: 'invalidate', force: true, revision: self.revision + 1 });
           self.fetchState('interact');
         }
@@ -1639,11 +1663,10 @@
       || uiCtx.bosun_finding_id
       || (isObject(uiCtx.bosun_finding) ? uiCtx.bosun_finding.id : null);
     var payload = resolvedId ? { finding_id: Number(resolvedId) } : {};
+    var seq = ++this.requestSeq;
     return this.postJson(url, payload)
       .then(function (data) {
-        if (isObject(data) && isObject(data.decision)) {
-          self.applyServerPayload(data, true);
-        } else {
+        if (!isObject(data) || !isObject(data.decision) || !self.applyAnswer(seq, data, true)) {
           self.broadcast({ type: 'invalidate', force: true, revision: self.revision + 1 });
           self.fetchState('bosun');
         }
@@ -2379,6 +2402,7 @@
     mount: mount,
     getInstance: function () { return activeInstance; },
     normalizeConfig: normalizeConfig,
+    Controller: PipOverlayController,
     isSafeCopy: isSafeCopy,
     speechNodes: speechNodes,
     usableCtas: usableCtas,

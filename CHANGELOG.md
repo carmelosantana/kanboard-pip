@@ -18,6 +18,8 @@
 - With no forecast, the window shows only day or night. It used to draw a sun.
 - A street or house nobody counts no longer looks like one with no visitors, and more than three visitors get a plus sign.
 - The speech bubble points up at Pip instead of down at the toolbar.
+- Open tabs only tell each other that something changed and fetch their own view, separately for each user and installation. After logout a tab clears Pip and stays quiet, and a late answer never replaces a newer one.
+- Snoozing or dismissing a Bosun finding no longer returns its number.
 - Reduced motion stops the animation clock instead of running it for nothing.
 - Pip's window shows Windowsill's weather. Pip waited for a state Windowsill never sends, so the sky was always the fallback. Fahrenheit places are converted, and an unknown weather code is no longer called rain.
 - When Pip names a card, the board and the card each have their own link. "Too many irons" now offers the card before the WIP page.

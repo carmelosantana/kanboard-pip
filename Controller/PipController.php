@@ -977,7 +977,8 @@ class PipController extends BaseController
             $this->jsonError(409, 'conflict');
             return;
         }
-        $this->jsonResponse(['ok' => true, 'action' => $verb, 'finding_id' => $finding]);
+        // No identifier: without one in the request, the server picked the finding, and Veil may be hiding it.
+        $this->jsonResponse(['ok' => true, 'action' => $verb]);
     }
 
     private function ownsFinding(object $bosun, int $userId, int $finding): bool

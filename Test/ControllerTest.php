@@ -488,7 +488,7 @@ final class ControllerTest extends Base
             }
         };
         [$status, $json] = $this->call('bosunSnooze', 'POST', $this->sign(['finding_id' => '3']));
-        $this->assertSame([200, ['ok' => true, 'action' => 'snooze', 'finding_id' => 3]], [$status, $json]);
+        $this->assertSame([200, ['ok' => true, 'action' => 'snooze']], [$status, $json]);
         $this->assertSame(200, $this->call('bosunDismiss', 'POST', form: ['csrf_token' => $this->csrf, 'finding_id' => 3])[0]);
         $this->assertSame([[$owner, 'snooze', ['finding_id' => 3]], [$owner, 'dismiss', ['finding_id' => 3]]], $this->container['bosun']->changes);
 
