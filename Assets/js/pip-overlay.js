@@ -1065,6 +1065,8 @@
 
   PipOverlayController.prototype.handleLogout = function () {
     this.loggedOut = true;
+    this.config.initialState = null;
+    this.rootEl.removeAttribute('data-pip-config');
     this.payload = null;
     this.facts = extractFacts(null);
     this.decision = extractDecision(null);

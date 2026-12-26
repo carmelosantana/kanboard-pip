@@ -213,6 +213,7 @@
     this.animTimer = null;
 
     this.bus = null;
+    this.loggedOut = false;
     this.els = {};
   }
 
@@ -289,15 +290,56 @@
       try {
         this.bus = new root.BroadcastChannel(channelName);
         this.bus.onmessage = function (ev) {
-          var msg = ev.data;
-          if (isObject(msg) && (msg.type === 'state_revision' || msg.type === 'invalidate')) {
-            self.refreshLiveState();
-          }
+          self.handleBusMessage(ev.data);
         };
       } catch (_err) {
         this.bus = null;
       }
     }
+  };
+
+  PipStudioController.prototype.handleBusMessage = function (msg) {
+    if (this.loggedOut || !isObject(msg)) {
+      return;
+    }
+    if (msg.type === 'logout') {
+      this.handleLogout();
+    } else if (msg.type === 'state_revision' || msg.type === 'invalidate') {
+      this.refreshLiveState();
+    }
+  };
+
+  /** Final for this page, like the overlay's: nothing it showed or was still waiting for may stay readable. */
+  PipStudioController.prototype.handleLogout = function () {
+    if (this.loggedOut) {
+      return;
+    }
+    this.loggedOut = true;
+    this.config.initial_state = null;
+    this.livePayload = {};
+    this.liveFacts = {};
+    this.liveDecision = {};
+    this.liveTrace = null;
+    this.simFacts = {};
+    this.simState = this.simDecision = this.simTrace = null;
+    this.safeCopy = true;
+    this.destroy();
+    this.rootEl.removeAttribute('data-pip-studio');
+    var note = this.doc.createElement('p');
+    note.textContent = 'You are signed out. Sign in and reload to open Pip Studio.';
+    this.rootEl.replaceChildren(note);
+  };
+
+  /** True when the server no longer knows this viewer; the page is cleared and other tabs are told. */
+  PipStudioController.prototype.refused = function (res) {
+    if (res.status !== 401 && res.status !== 403) {
+      return false;
+    }
+    if (!this.loggedOut) {
+      this.broadcast({ type: 'logout' });
+      this.handleLogout();
+    }
+    return true;
   };
 
   PipStudioController.prototype.broadcast = function (msg) {
@@ -449,6 +491,10 @@
   };
 
   PipStudioController.prototype.postJson = function (url, payload) {
+    var self = this;
+    if (this.loggedOut) {
+      return Promise.reject(new Error('signed out'));
+    }
     var body = Object.assign({ csrf_token: String(this.config.csrf_token || '') }, payload || {});
     return root.fetch(url, {
       method: 'POST',
@@ -461,6 +507,9 @@
       },
       body: JSON.stringify(body)
     }).then(function (res) {
+      if (self.refused(res)) {
+        throw new Error('signed out');
+      }
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
           var code = (data && data.error && (data.error.code || data.error.message)) || (data && (data.error || data.message)) || ('HTTP ' + res.status);
@@ -513,7 +562,7 @@
 
   PipStudioController.prototype.refreshLiveState = function () {
     var self = this;
-    if (!this.config.endpoints || !this.config.endpoints.state || typeof root.fetch !== 'function') {
+    if (this.loggedOut || !this.config.endpoints || !this.config.endpoints.state || typeof root.fetch !== 'function') {
       return Promise.resolve();
     }
     var seq = this.liveSeq = (this.liveSeq || 0) + 1;
@@ -521,9 +570,9 @@
       credentials: 'same-origin',
       headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
     })
-      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (res) { return !self.refused(res) && res.ok ? res.json() : null; })
       .then(function (data) {
-        if (!isObject(data) || seq !== self.liveSeq) {
+        if (self.loggedOut || !isObject(data) || seq !== self.liveSeq) {
           return;
         }
         self.livePayload = data;
@@ -1240,6 +1289,7 @@
     NAMESPACES: NAMESPACES,
     namespaceOf: namespaceOf,
     channelFor: channelFor,
+    Controller: PipStudioController,
     mount: mount,
     getInstance: function () { return activeStudio; }
   };

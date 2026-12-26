@@ -102,3 +102,69 @@ test('channels belong to one installation and one user, and the Studio joins the
   assert.notEqual(of(a), of({ ...a, asset_base: '/b/plugins/Pip/Assets/' }));
   assert.equal(Studio.channelFor(a), of(a));
 });
+
+// The Studio without a page: its markup is one text the test can look for.
+function studio() {
+  const attributes = new Map([['data-pip-studio', '{}']]);
+  const rootEl = {
+    text: 'private counts', removeAttribute: (k) => attributes.delete(k),
+    replaceChildren(...nodes) { this.text = nodes.map((n) => n.textContent).join(''); },
+    ownerDocument: { createElement: () => ({ textContent: '' }) }
+  };
+  const s = new Studio.Controller(rootEl, { user_id: 4, asset_base: '/a/', csrf_token: 'x', initial_state: secret, endpoints: { state: '/state', interact: '/interact' } }, []);
+  s.sent = [];
+  s.closed = 0;
+  s.broadcast = (msg) => s.sent.push(msg.type);
+  s.bus = { close: () => { s.closed++; } };
+  for (const name of ['renderLivePanel', 'renderInspectorTable']) s[name] = () => {};
+  return Object.assign(s, { rootEl, attributes });
+}
+function answering(context, answer) {
+  const before = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = (url) => { calls.push(url); return Promise.resolve(typeof answer === 'function' ? answer() : answer); };
+  context.after(() => { globalThis.fetch = before; });
+  return calls;
+}
+const signedOut = (s) => {
+  assert.deepEqual([s.livePayload, s.liveFacts, s.liveTrace, s.safeCopy], [{}, {}, null, true]);
+  assert.doesNotMatch(s.rootEl.text, /private/);
+  assert.match(s.rootEl.text, /signed out/);
+  assert.equal(s.attributes.has('data-pip-studio'), false);
+  assert.equal(s.closed, 1);
+};
+
+test('the Studio clears itself when another tab reports a logout, and stays quiet', async (context) => {
+  const calls = answering(context, { ok: true, status: 200, json: async () => secret });
+  const s = studio();
+  s.handleBusMessage({ type: 'logout' });
+  signedOut(s);
+  s.handleBusMessage({ type: 'invalidate' });
+  await s.refreshLiveState();
+  await s.sendInteract('pat');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(s.livePayload, {});
+});
+
+test('the Studio clears itself and tells the others when the server refuses it', async (context) => {
+  for (const status of [401, 403]) {
+    for (const act of [(s) => s.refreshLiveState(), (s) => s.sendInteract('pat')]) {
+      answering(context, { ok: false, status, json: async () => ({}) });
+      const s = studio();
+      await act(s);
+      signedOut(s);
+      assert.deepEqual(s.sent, ['logout']);
+    }
+  }
+});
+
+test('an answer on its way when the Studio is signed out is dropped', async (context) => {
+  let release;
+  answering(context, () => new Promise((resolve) => { release = () => resolve({ ok: true, status: 200, json: async () => secret }); }));
+  const s = studio();
+  const pending = s.refreshLiveState();
+  s.handleBusMessage({ type: 'logout' });
+  release();
+  await pending;
+  signedOut(s);
+});
