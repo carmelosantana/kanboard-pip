@@ -40,6 +40,8 @@
   var INK_COLOR = '#1B1A17';
   var activeStudio = null;
 
+  var SESSION_CHECK_MS = 15000;
+
   function hasOwn(obj, key) {
     return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
   }
@@ -214,6 +216,8 @@
 
     this.bus = null;
     this.loggedOut = false;
+    this.sessionTimer = null;
+    this.boundHandlers = [];
     this.els = {};
   }
 
@@ -221,6 +225,7 @@
     this.cacheDom();
     this.bindControls();
     this.initBus();
+    this.watchSession();
     this.loadAssets();
     this.startAnim();
   };
@@ -296,6 +301,37 @@
         this.bus = null;
       }
     }
+    if (!this.bus) {
+      // The overlay falls back to storage events too.
+      this.on(root, 'storage', function (ev) {
+        if (ev.key === channelName + ':msg' && ev.newValue) {
+          self.handleBusMessage(safeJsonParse(ev.newValue, null));
+        }
+      });
+    }
+  };
+
+  PipStudioController.prototype.on = function (target, type, fn) {
+    if (target && typeof target.addEventListener === 'function') {
+      target.addEventListener(type, fn);
+      this.boundHandlers.push([target, type, fn]);
+    }
+  };
+
+  /** No overlay runs on this page, so it asks the server itself; a refusal signs the page out. */
+  PipStudioController.prototype.watchSession = function () {
+    var self = this;
+    var check = function () {
+      if (self.doc.visibilityState === 'visible') {
+        self.refreshLiveState();
+      }
+    };
+    this.on(root, 'focus', check);
+    this.on(root, 'pageshow', function (ev) {
+      if (ev.persisted) { check(); }
+    });
+    this.on(this.doc, 'visibilitychange', check);
+    this.sessionTimer = root.setInterval(check, SESSION_CHECK_MS);
   };
 
   PipStudioController.prototype.handleBusMessage = function (msg) {
@@ -328,6 +364,7 @@
     var note = this.doc.createElement('p');
     note.textContent = 'You are signed out. Sign in and reload to open Pip Studio.';
     this.rootEl.replaceChildren(note);
+    this.doc.querySelectorAll('.pip-header-status').forEach(function (badge) { badge.remove(); });
   };
 
   /** True when the server no longer knows this viewer; the page is cleared and other tabs are told. */
@@ -344,8 +381,13 @@
 
   PipStudioController.prototype.broadcast = function (msg) {
     if (this.bus) {
-      try { this.bus.postMessage(msg); } catch (_err) {}
+      try { this.bus.postMessage(msg); return; } catch (_err) {}
     }
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(channelFor(this.config || {}) + ':msg', JSON.stringify(Object.assign({ at: Date.now() }, msg)));
+      }
+    } catch (_err) {}
   };
 
   PipStudioController.prototype.bindControls = function () {
@@ -1244,6 +1286,12 @@
       root.clearInterval(this.animTimer);
       this.animTimer = null;
     }
+    if (this.sessionTimer) {
+      root.clearInterval(this.sessionTimer);
+      this.sessionTimer = null;
+    }
+    this.boundHandlers.forEach(function (h) { h[0].removeEventListener(h[1], h[2]); });
+    this.boundHandlers = [];
     if (this.bus && typeof this.bus.close === 'function') {
       try { this.bus.close(); } catch (_err) {}
     }

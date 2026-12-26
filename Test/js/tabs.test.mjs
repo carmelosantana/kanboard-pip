@@ -13,7 +13,9 @@ const secret = { safe_copy: false, revision: 5, settings: { hidden: false }, ui_
 function tab(config = {}, { visible = true } = {}) {
   const attributes = new Map();
   const t = Object.create(Overlay.Controller.prototype);
-  const rootEl = { setAttribute: (k, v) => attributes.set(k, v), removeAttribute: (k) => attributes.delete(k), ownerDocument: { visibilityState: visible ? 'visible' : 'hidden' } };
+  const header = [{ remove() { header.length = 0; } }];
+  t.header = header;
+  const rootEl = { setAttribute: (k, v) => attributes.set(k, v), removeAttribute: (k) => attributes.delete(k), ownerDocument: { visibilityState: visible ? 'visible' : 'hidden', querySelectorAll: () => [...header] } };
   Overlay.Controller.call(t, rootEl, Overlay.normalizeConfig({ user_id: 4, project_id: 7, ...config }));
   t.sent = [];
   t.fetched = [];
@@ -53,6 +55,7 @@ test('after logout a tab forgets its state and nothing brings it back', () => {
   const t = tab();
   t.applyServerPayload(secret, false);
   t.handleBusMessage({ type: 'logout', senderId: 'other' });
+  assert.equal(t.header.length, 0, 'the header badge carries the mood and streak');
   assert.equal(t.payload, null);
   assert.equal(t.attributes.has('hidden'), true);
   t.applyServerPayload(secret, true);
@@ -109,7 +112,7 @@ function studio() {
   const rootEl = {
     text: 'private counts', removeAttribute: (k) => attributes.delete(k),
     replaceChildren(...nodes) { this.text = nodes.map((n) => n.textContent).join(''); },
-    ownerDocument: { createElement: () => ({ textContent: '' }) }
+    ownerDocument: { createElement: () => ({ textContent: '' }), visibilityState: 'visible', querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} }
   };
   const s = new Studio.Controller(rootEl, { user_id: 4, asset_base: '/a/', csrf_token: 'x', initial_state: secret, endpoints: { state: '/state', interact: '/interact' } }, []);
   s.sent = [];
@@ -167,4 +170,47 @@ test('an answer on its way when the Studio is signed out is dropped', async (con
   release();
   await pending;
   signedOut(s);
+});
+
+test('the Studio finds out about a logout nobody reported', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] });
+  const listeners = {};
+  const before = [globalThis.addEventListener, globalThis.removeEventListener, globalThis.BroadcastChannel];
+  globalThis.addEventListener = (type, fn) => { listeners[type] = fn; };
+  globalThis.removeEventListener = (type) => { delete listeners[type]; };
+  globalThis.BroadcastChannel = undefined;
+  context.after(() => { [globalThis.addEventListener, globalThis.removeEventListener, globalThis.BroadcastChannel] = before; });
+  const start = () => {
+    const s = studio();
+    s.bus = null;
+    s.doc.addEventListener = (type, fn) => { listeners[type] = fn; };
+    s.initBus();
+    s.watchSession();
+    s.asked = 0;
+    s.refreshLiveState = () => { s.asked++; };
+    return s;
+  };
+
+  const s = start();
+  listeners.focus();
+  listeners.pageshow({ persisted: false });
+  listeners.pageshow({ persisted: true });
+  listeners.visibilitychange();
+  assert.equal(s.asked, 3);
+  context.mock.timers.tick(15000);
+  assert.equal(s.asked, 4);
+  s.doc.visibilityState = 'hidden';
+  listeners.visibilitychange();
+  context.mock.timers.tick(15000);
+  assert.equal(s.asked, 4, 'nobody is looking');
+
+  const key = Studio.channelFor(s.config) + ':msg';
+  listeners.storage({ key: 'pip:bus:msg', newValue: '{"type":"logout"}' });
+  assert.equal(s.loggedOut, false);
+  listeners.storage({ key, newValue: '{"type":"logout"}' });
+  assert.equal(s.loggedOut, true);
+  s.doc.visibilityState = 'visible';
+  context.mock.timers.tick(60000);
+  assert.equal(s.asked, 4, 'the checks stop with the page');
+  assert.equal(listeners.focus, undefined);
 });

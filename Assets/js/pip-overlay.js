@@ -1085,6 +1085,8 @@
       this.ui.ctaBar.replaceChildren();
     }
     this.rootEl.setAttribute('hidden', '');
+    // Harbor's header badge sits outside Pip's own element and shows the mood, streak and Bosun alert.
+    this.doc.querySelectorAll('.pip-header-status').forEach(function (badge) { badge.remove(); });
   };
 
   PipOverlayController.prototype.bindGlobalEvents = function () {
@@ -1094,6 +1096,11 @@
     this.on(root, 'focus', function () {
       if (!self.loggedOut) {
         self.fetchState('focus');
+      }
+    });
+    this.on(root, 'pageshow', function (ev) {
+      if (ev.persisted) {
+        self.fetchState('pageshow');
       }
     });
     this.on(this.doc, 'visibilitychange', function () {
