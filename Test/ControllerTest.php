@@ -298,6 +298,49 @@ final class ControllerTest extends Base
         $this->assertSame(['surface'], array_keys(end($this->snapshot->calls)[2]), 'Only named telemetry keys reach the snapshot; user_id and title do not');
     }
 
+    /** @return iterable<string, array{string, bool}> */
+    public static function linesThatNameACard(): iterable
+    {
+        yield 'knock names the stale card' => ['knock', true];
+        yield 'finish_one names the stale card' => ['finish_one', true];
+        yield 'wait_here names the stale card' => ['wait_here', true];
+        yield 'pull_print is about a shipped card, not the stale one' => ['pull_print', false];
+        yield 'idle_groom names nothing' => ['idle_groom', false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('linesThatNameACard')]
+    public function testAMentionCarriesTheLinkToTheCardItNames(string $action, bool $named): void
+    {
+        $mention = $this->mention($action, ['safe_copy' => false, 'stale_target' => ['task_id' => 9, 'title' => 'T9', 'days_in_progress' => 4.4]]);
+        if (!$named) {
+            $this->assertNull($mention);
+            return;
+        }
+        $this->assertSame(['T9', 4], [$mention['label'], $mention['days']]);
+        $this->assertStringContainsString('TaskViewController', $mention['url']);
+        $this->assertStringContainsString('task_id=9', $mention['url']);
+    }
+
+    public function testMentionLinksToItsOwnBoard(): void
+    {
+        $id = $this->container['projectModel']->create(['name' => 'Northwind']);
+        $mention = $this->mention('knock', ['safe_copy' => false, 'stale_target' => ['task_id' => 9, 'title' => 'T9', 'project_id' => $id]]);
+        $this->assertSame('Northwind', $mention['project']['label'] ?? null);
+        $this->assertStringContainsString('BoardViewController', $mention['project']['url']);
+        $this->assertStringContainsString('project_id='.$id, $mention['project']['url']);
+    }
+
+    public function testNoMentionLeavesTheServerUnderVeilOrWithoutACard(): void
+    {
+        $this->assertNull($this->mention('knock', ['safe_copy' => true, 'stale_target' => ['task_id' => 9, 'title' => 'T9', 'days_in_progress' => 4.0]]));
+        $this->assertNull($this->mention('knock', ['safe_copy' => false, 'stale_target' => ['task_id' => null, 'title' => null]]));
+    }
+
+    private function mention(string $action, array $ui): ?array
+    {
+        return (new \ReflectionMethod(PipController::class, 'mention'))->invoke(new PipController($this->container), $action, $ui);
+    }
+
     public function testStateWithholdsTargetsUnderVeil(): void
     {
         $this->snapshot->result['values']['veil.active'] = true;
@@ -445,7 +488,7 @@ final class ControllerTest extends Base
             }
         };
         [$status, $json] = $this->call('bosunSnooze', 'POST', $this->sign(['finding_id' => '3']));
-        $this->assertSame([200, ['ok' => true, 'action' => 'snooze', 'finding_id' => 3]], [$status, $json]);
+        $this->assertSame([200, ['ok' => true, 'action' => 'snooze']], [$status, $json]);
         $this->assertSame(200, $this->call('bosunDismiss', 'POST', form: ['csrf_token' => $this->csrf, 'finding_id' => 3])[0]);
         $this->assertSame([[$owner, 'snooze', ['finding_id' => 3]], [$owner, 'dismiss', ['finding_id' => 3]]], $this->container['bosun']->changes);
 

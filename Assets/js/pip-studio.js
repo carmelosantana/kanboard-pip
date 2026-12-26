@@ -40,6 +40,8 @@
   var INK_COLOR = '#1B1A17';
   var activeStudio = null;
 
+  var SESSION_CHECK_MS = 15000;
+
   function hasOwn(obj, key) {
     return !!obj && Object.prototype.hasOwnProperty.call(obj, key);
   }
@@ -213,6 +215,9 @@
     this.animTimer = null;
 
     this.bus = null;
+    this.loggedOut = false;
+    this.sessionTimer = null;
+    this.boundHandlers = [];
     this.els = {};
   }
 
@@ -220,6 +225,7 @@
     this.cacheDom();
     this.bindControls();
     this.initBus();
+    this.watchSession();
     this.loadAssets();
     this.startAnim();
   };
@@ -276,28 +282,112 @@
     this.els.notice.removeAttribute('hidden');
   };
 
+  /** The overlay's channel: one per installation and user. Keep in step with channelFor() in pip-overlay.js. */
+  function channelFor(c) {
+    return (typeof c.channel === 'string' && c.channel ? c.channel : 'pip:bus')
+      + ':' + (typeof c.asset_base === 'string' ? c.asset_base : '') + ':' + Number(c.user_id || c.userId || 0);
+  }
+
   PipStudioController.prototype.initBus = function () {
     var self = this;
-    var channelName = (this.config && this.config.channel) || 'pip:bus';
+    var channelName = channelFor(this.config || {});
     if (typeof root.BroadcastChannel === 'function') {
       try {
         this.bus = new root.BroadcastChannel(channelName);
         this.bus.onmessage = function (ev) {
-          var msg = ev.data;
-          if (isObject(msg) && (msg.type === 'state_revision' || msg.type === 'invalidate')) {
-            self.refreshLiveState();
-          }
+          self.handleBusMessage(ev.data);
         };
       } catch (_err) {
         this.bus = null;
       }
     }
+    if (!this.bus) {
+      // The overlay falls back to storage events too.
+      this.on(root, 'storage', function (ev) {
+        if (ev.key === channelName + ':msg' && ev.newValue) {
+          self.handleBusMessage(safeJsonParse(ev.newValue, null));
+        }
+      });
+    }
+  };
+
+  PipStudioController.prototype.on = function (target, type, fn) {
+    if (target && typeof target.addEventListener === 'function') {
+      target.addEventListener(type, fn);
+      this.boundHandlers.push([target, type, fn]);
+    }
+  };
+
+  /** No overlay runs on this page, so it asks the server itself; a refusal signs the page out. */
+  PipStudioController.prototype.watchSession = function () {
+    var self = this;
+    var check = function () {
+      if (self.doc.visibilityState === 'visible') {
+        self.refreshLiveState();
+      }
+    };
+    this.on(root, 'focus', check);
+    this.on(root, 'pageshow', function (ev) {
+      if (ev.persisted) { check(); }
+    });
+    this.on(this.doc, 'visibilitychange', check);
+    this.sessionTimer = root.setInterval(check, SESSION_CHECK_MS);
+  };
+
+  PipStudioController.prototype.handleBusMessage = function (msg) {
+    if (this.loggedOut || !isObject(msg)) {
+      return;
+    }
+    if (msg.type === 'logout') {
+      this.handleLogout();
+    } else if (msg.type === 'state_revision' || msg.type === 'invalidate') {
+      this.refreshLiveState();
+    }
+  };
+
+  /** Final for this page, like the overlay's: nothing it showed or was still waiting for may stay readable. */
+  PipStudioController.prototype.handleLogout = function () {
+    if (this.loggedOut) {
+      return;
+    }
+    this.loggedOut = true;
+    this.config.initial_state = null;
+    this.livePayload = {};
+    this.liveFacts = {};
+    this.liveDecision = {};
+    this.liveTrace = null;
+    this.simFacts = {};
+    this.simState = this.simDecision = this.simTrace = null;
+    this.safeCopy = true;
+    this.destroy();
+    this.rootEl.removeAttribute('data-pip-studio');
+    var note = this.doc.createElement('p');
+    note.textContent = 'You are signed out. Sign in and reload to open Pip Studio.';
+    this.rootEl.replaceChildren(note);
+    this.doc.querySelectorAll('.pip-header-status').forEach(function (badge) { badge.remove(); });
+  };
+
+  /** True when the server no longer knows this viewer; the page is cleared and other tabs are told. */
+  PipStudioController.prototype.refused = function (res) {
+    if (res.status !== 401 && res.status !== 403) {
+      return false;
+    }
+    if (!this.loggedOut) {
+      this.broadcast({ type: 'logout' });
+      this.handleLogout();
+    }
+    return true;
   };
 
   PipStudioController.prototype.broadcast = function (msg) {
     if (this.bus) {
-      try { this.bus.postMessage(msg); } catch (_err) {}
+      try { this.bus.postMessage(msg); return; } catch (_err) {}
     }
+    try {
+      if (root.localStorage) {
+        root.localStorage.setItem(channelFor(this.config || {}) + ':msg', JSON.stringify(Object.assign({ at: Date.now() }, msg)));
+      }
+    } catch (_err) {}
   };
 
   PipStudioController.prototype.bindControls = function () {
@@ -443,6 +533,10 @@
   };
 
   PipStudioController.prototype.postJson = function (url, payload) {
+    var self = this;
+    if (this.loggedOut) {
+      return Promise.reject(new Error('signed out'));
+    }
     var body = Object.assign({ csrf_token: String(this.config.csrf_token || '') }, payload || {});
     return root.fetch(url, {
       method: 'POST',
@@ -455,6 +549,9 @@
       },
       body: JSON.stringify(body)
     }).then(function (res) {
+      if (self.refused(res)) {
+        throw new Error('signed out');
+      }
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
           var code = (data && data.error && (data.error.code || data.error.message)) || (data && (data.error || data.message)) || ('HTTP ' + res.status);
@@ -507,16 +604,17 @@
 
   PipStudioController.prototype.refreshLiveState = function () {
     var self = this;
-    if (!this.config.endpoints || !this.config.endpoints.state || typeof root.fetch !== 'function') {
+    if (this.loggedOut || !this.config.endpoints || !this.config.endpoints.state || typeof root.fetch !== 'function') {
       return Promise.resolve();
     }
+    var seq = this.liveSeq = (this.liveSeq || 0) + 1;
     return root.fetch(this.config.endpoints.state, {
       credentials: 'same-origin',
       headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
     })
-      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (res) { return !self.refused(res) && res.ok ? res.json() : null; })
       .then(function (data) {
-        if (!isObject(data)) {
+        if (self.loggedOut || !isObject(data) || seq !== self.liveSeq) {
           return;
         }
         self.livePayload = data;
@@ -1188,6 +1286,12 @@
       root.clearInterval(this.animTimer);
       this.animTimer = null;
     }
+    if (this.sessionTimer) {
+      root.clearInterval(this.sessionTimer);
+      this.sessionTimer = null;
+    }
+    this.boundHandlers.forEach(function (h) { h[0].removeEventListener(h[1], h[2]); });
+    this.boundHandlers = [];
     if (this.bus && typeof this.bus.close === 'function') {
       try { this.bus.close(); } catch (_err) {}
     }
@@ -1232,6 +1336,8 @@
   return {
     NAMESPACES: NAMESPACES,
     namespaceOf: namespaceOf,
+    channelFor: channelFor,
+    Controller: PipStudioController,
     mount: mount,
     getInstance: function () { return activeStudio; }
   };

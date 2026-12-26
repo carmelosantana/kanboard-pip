@@ -64,10 +64,139 @@ namespace Kanboard\Plugin\Pip\Test {
             ];
             return new \ArrayObject($base + $extra);
         }
+        /** @return iterable<string, array{string, string, float, int, ?string, ?string}> */
+        public static function windowsillViews(): iterable {
+            yield 'fresh metric' => ['fresh', 'metric', 10.0, 61, 'rain', 'mild'];
+            yield 'fresh fahrenheit is converted' => ['fresh', 'us', 50.0, 61, 'rain', 'mild'];
+            yield 'freezing fahrenheit is cold' => ['fresh', 'us', 31.0, 71, 'snow', 'cold'];
+            yield 'stale but still held by Windowsill' => ['stale', 'metric', 30.0, 0, 'sun', 'hot'];
+            yield 'pending with a cached forecast' => ['pending', 'metric', 5.0, 45, 'fog', 'cool'];
+            yield 'unavailable' => ['unavailable', 'metric', 5.0, 45, null, null];
+            yield 'unset' => ['unset', 'metric', 5.0, 45, null, null];
+        }
+        #[\PHPUnit\Framework\Attributes\DataProvider('windowsillViews')]
+        public function testReadsTheViewWindowsillReallyReturns(string $state, string $units, float $temp, int $code, ?string $condition, ?string $band): void {
+            $holds = $condition !== null;
+            $service = new class($state, $units, $temp, $code, $holds) {
+                public function __construct(private string $state, private string $units, private float $temp, private int $code, private bool $holds) {}
+                public function cached(int $userId): array {
+                    return ['state' => $this->state, 'location' => $this->state === 'unset' ? null : ['units' => $this->units],
+                        'forecast' => $this->holds ? ['current' => ['temp' => $this->temp, 'code' => $this->code, 'is_day' => true]] : null];
+                }
+            };
+            $weather = (new EcosystemAdapter($this->container(['windowsillService' => $service])))->windowsillWeather(7);
+            self::assertSame($condition, $weather['condition']);
+            self::assertSame($band, $weather['temp_band']);
+        }
+        public function testNetInflowIsPerDay(): void {
+            $b = new TestBuilder($this->container());
+            $b->tasks = array_map(fn($id) => $this->task($id, 1), range(1, 7));
+            self::assertSame(1.0, $b->build(7, 1, [], $this->now)['values']['board.current.net_inflow'], 'seven arrivals in a week is one a day');
+        }
+        public function testNightAndWeekendFollowTheViewersTimezone(): void {
+            $before = date_default_timezone_get();
+            try {
+                date_default_timezone_set('America/New_York');
+                $v = (new TestBuilder($this->container()))->build(7, null, [], gmmktime(2, 0, 0, 12, 21, 2026))['values'];
+            } finally { date_default_timezone_set($before); }
+            self::assertSame([21, 7, true, false], [$v['time.hour'], $v['time.weekday'], $v['time.is_weekend'], $v['time.is_night']]);
+        }
+        public function testAnUnknownWeatherCodeIsNotCalledRain(): void {
+            $service = new class { public function cached(int $u): array { return ['state' => 'fresh', 'location' => ['units' => 'metric'], 'forecast' => ['current' => ['temp' => 9.0, 'code' => 42, 'is_day' => true]]]; } };
+            self::assertSame('other', (new EcosystemAdapter($this->container(['windowsillService' => $service])))->windowsillWeather(7)['condition']);
+        }
+        public function testTheStaleTargetIsAStartedCardAndFallsBackToOtherBoards(): void {
+            $b = new TestBuilder($this->container());
+            $day = 86400;
+            $b->tasks = [
+                $this->task(1, 1, ['date_creation' => $this->now - 90 * $day]), // old, never started
+                $this->task(2, 2, ['date_started' => $this->now - 5 * $day]),
+            ];
+            $target = $b->build(7, 1, [], $this->now)['ui_context']['stale_target'];
+            self::assertSame(2, $target['task_id'], 'nothing on this board is stale, so the other board\'s card is named');
+            self::assertSame(5.0, $target['days_in_progress']);
+        }
         private function task(int $id, int $pid, array $o = []): array {
             return $o + ['id' => $id, 'project_id' => $pid, 'title' => 'T' . $id, 'is_active' => 1,
                 'date_due' => 0, 'date_started' => 0, 'date_creation' => $this->now - 1000, 'date_moved' => $this->now - 1000,
                 'date_completed' => 0, 'priority' => 0, 'owner_id' => 7, 'column_id' => 1];
+        }
+
+        public function testRoomUsesOnlyVisibleProjectsAndNeverEntersTheBrain(): void {
+            $access = new class {
+                public array $asked = [];
+                public function userId() { return 7; }
+                public function sites($id) {
+                    $this->asked[] = $id;
+                    return [['id' => $id, 'enabled' => 1], ['id' => 88, 'enabled' => 0]];
+                }
+                public function may($action, $id) { return $action === 'read' && $id === 1; }
+            };
+            $services = [
+                'footfallAccess' => $access, 'lookoutAccess' => $access,
+                'footfallReport' => new class {
+                    public function active($id, $now) { return $id + 1; }
+                },
+                'lookoutOverview' => new class {
+                    public bool $stale = false;
+                    public function engine($now) { return ['stale' => $this->stale]; }
+                    public function stopped($id) { return null; }
+                },
+                'lookoutMonitors' => new class {
+                    public function forProject($id) { return [['state' => 'down', 'name' => 'private']]; }
+                    public static function status($monitor, $now, $stopped = false) { return $monitor['state']; }
+                },
+            ];
+            $b = new TestBuilder($this->container($services));
+            $r = $b->build(7, 1, [], $this->now);
+            self::assertSame(['project_id' => 1, 'visitors' => 2, 'away' => 3, 'status' => 'down', 'away_down' => false], $r['ui_context']['room'] ?? null);
+            self::assertSame([1, 2], $access->asked);
+            self::assertSame((new TestBuilder($this->container()))->build(7, 1, [], $this->now)['values'], $r['values']);
+            $other = $b->build(7, 2, [], $this->now)['ui_context']['room'];
+            self::assertNull($other['status']);
+            self::assertTrue($other['away_down']);
+            $services['lookoutOverview']->stale = true;
+            self::assertSame('unknown', $b->build(7, 1, [], $this->now)['ui_context']['room']['status']);
+            self::assertNull($b->build(7, 99, [], $this->now)['ui_context']['room']);
+            $access->asked = [];
+            foreach ([new FakeVeil(true), new FakeVeil(true, [], true)] as $veil) {
+                $safe = new TestBuilder($this->container($services + ['veilState' => $veil]));
+                self::assertNull($safe->build(7, 1, [], $this->now)['ui_context']['room']);
+            }
+            self::assertSame([], $access->asked);
+        }
+
+        /** @return iterable<string, array{string, ?int, string}> monitor state, seconds since the outage ended, room status */
+        public static function recoveries(): iterable {
+            yield 'just back' => ['up', 60, 'recovered'];
+            yield 'back for a while' => ['up', 601, 'up'];
+            yield 'outage still open' => ['up', null, 'up'];
+            yield 'down again' => ['down', 60, 'down'];
+            yield 'no longer checked' => ['unchecked', 60, 'unknown'];
+        }
+        #[\PHPUnit\Framework\Attributes\DataProvider('recoveries')]
+        public function testASiteThatJustCameBackIsRecoveredForTenMinutes(string $state, ?int $ago, string $expected): void {
+            $db = new \PicoDb\Database(['driver' => 'sqlite', 'filename' => ':memory:']);
+            $db->getConnection()->exec('CREATE TABLE lookout_incidents (id INTEGER PRIMARY KEY, project_id INTEGER, monitor_id INTEGER, ended_at INTEGER NULL)');
+            $db->table('lookout_incidents')->insert(['project_id' => 1, 'monitor_id' => 5, 'ended_at' => $ago === null ? null : $this->now - $ago]);
+            $db->table('lookout_incidents')->insert(['project_id' => 2, 'monitor_id' => 6, 'ended_at' => $this->now - 5]);
+            $adapter = new EcosystemAdapter($this->container($this->lookout($state) + ['db' => $db]));
+            self::assertSame($expected, $adapter->room(7, [1, 2], 1, $this->now)['status']);
+        }
+        public function testAnUnreadableIncidentLogLeavesAnUpSiteUp(): void {
+            $adapter = new EcosystemAdapter($this->container($this->lookout('up') + ['db' => new \PicoDb\Database(['driver' => 'sqlite', 'filename' => ':memory:'])]));
+            self::assertSame('up', $adapter->room(7, [1], 1, $this->now)['status']);
+        }
+        private function lookout(string $state): array {
+            return [
+                'lookoutAccess' => new class { public function userId() { return 7; } public function may($action, $id) { return true; } },
+                'lookoutOverview' => new class { public function engine($now) { return ['stale' => false]; } public function stopped($id) { return null; } },
+                'lookoutMonitors' => new class($state) {
+                    public function __construct(private string $state) {}
+                    public function forProject($id) { return [['id' => 4 + $id, 'state' => $this->state]]; }
+                    public static function status($monitor, $now, $stopped = false) { return $monitor['state']; }
+                },
+            ];
         }
 
         public function testUnauthorizedCurrentIsNullAndGlobalScoped(): void {

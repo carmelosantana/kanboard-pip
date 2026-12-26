@@ -154,20 +154,24 @@ class SnapshotBuilder extends Base
         $v['host.load_per_core'] = is_array($host) && is_numeric($host['load_per_core'] ?? null) ? $host['load_per_core'] + 0 : null;
         $v['host.mcp_latency_p95_ms'] = is_array($host) && is_numeric($host['mcp_latency_p95_ms'] ?? null) ? $host['mcp_latency_p95_ms'] + 0 : null;
 
-        $hour = (int)gmdate('G', $now); $wd = (int)gmdate('N', $now);
+        // Kanboard sets the viewer's own timezone for the request; only settlement runs on UTC days.
+        $hour = (int)date('G', $now); $wd = (int)date('N', $now);
         $v['time.hour'] = $hour; $v['time.weekday'] = $wd; $v['time.is_weekend'] = $wd >= 6;
         $v['time.is_night'] = $hour < 6 || $hour >= 22; $v['time.work_hours'] = $hour >= 9 && $hour < 17 && $wd < 6;
         $v['time.quiet_hours'] = $hour >= 22 || $hour < 7;
         foreach (['since_last_visit_s','since_feed_s','since_play_s'] as $k) $v["time.$k"] = isset($p[$k]) && is_numeric($p[$k]) ? $p[$k] + 0 : null;
 
         // ui_context: stripped whenever Veil is active or unknown.
-        $stale = $this->staleTarget($currentTasks ?: $tasks, $now);
+        $stale = $this->staleTarget($currentTasks, $now);
+        if ($stale['task_id'] === null) $stale = $this->staleTarget($tasks, $now);
         $top = $bosun['findings'][0] ?? null;
         $ui = [
             'stale_target' => $safeCopy ? ['task_id' => null, 'project_id' => null, 'title' => null, 'days_in_progress' => $stale['days'] ?? null]
                 : ['task_id' => $stale['task_id'] ?? null, 'project_id' => $stale['project_id'] ?? null, 'title' => $stale['title'] ?? null, 'days_in_progress' => $stale['days'] ?? null],
             'bosun_top_finding' => $safeCopy ? ['finding_id' => null, 'watch_id' => null, 'task_id' => null, 'days_overdue' => $top ? round(($now - $top['due']) / 86400, 6) : null]
                 : ['finding_id' => $top['finding_id'] ?? null, 'watch_id' => $top['watch_id'] ?? null, 'task_id' => $top['task_id'] ?? null, 'days_overdue' => $top ? round(($now - $top['due']) / 86400, 6) : null],
+            'room' => $safeCopy || ($currentProjectId !== null && !$currentOk)
+                ? null : $this->adapter->room($userId, $accessible, $currentProjectId ?? 0, $now),
             'safe_copy' => $safeCopy,
         ];
         return ['values' => $v, 'ui_context' => $ui];
@@ -177,7 +181,7 @@ class SnapshotBuilder extends Base
         $best = null;
         foreach ($tasks as $t) {
             if ((int)($t['is_active'] ?? 0) !== 1) continue;
-            $start = (int)($t['date_started'] ?? 0) ?: (int)($t['date_creation'] ?? 0);
+            $start = (int)($t['date_started'] ?? 0); // a card nobody started is not in progress
             if ($start <= 0 || $now - $start < 3 * 86400) continue;
             $days = ($now - $start) / 86400;
             if ($best === null || $start < $best['start'] || ($start === $best['start'] && (int)$t['id'] < $best['task_id'])) {
@@ -219,7 +223,7 @@ class SnapshotBuilder extends Base
             'overdue_ratio' => $ratio($overdue), 'blocked_ratio' => $ratio($blocked), 'stale_ratio' => $ratio($stale),
             'unassigned_ratio' => $ratio($unassigned), 'column_skew' => $n === 0 ? null : round(max($cols ?: [0]) / $n, 6),
             'pressure' => LedgerMath::pressure($net / 7, null, $oldestWip), 'wip_limit_ratio' => null,
-            'oldest_wip_days' => $oldestWip === null ? null : round($oldestWip, 6), 'net_inflow' => $net,
+            'oldest_wip_days' => $oldestWip === null ? null : round($oldestWip, 6), 'net_inflow' => round($net / 7, 6), // per day, as the rules' thresholds read it
             'pressure_rho' => LedgerMath::rho($arrivals7 / 7, $finished7 / 7), 'wip_rho' => LedgerMath::rho($arrivals7 / 7, $finished7 / 7),
             'idle_hours' => $lastMove > 0 ? round(($now - $lastMove) / 3600, 6) : null,
             'has_perch' => $stale > 0, 'has_blocked_target' => $blocked > 0, 'has_stale_target' => $stale > 0,

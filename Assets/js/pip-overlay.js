@@ -26,6 +26,8 @@
   var POLL_IDLE_MS = 45000;
   var LEADER_TTL_MS = 20000;
   var FRAME_DEFAULT_MS = 220;
+  var IDLE_MS = 300000;
+  var GLASS_MS = 6000;
 
   var activeInstance = null;
 
@@ -105,6 +107,12 @@
     }
   }
 
+  // One browser can hold several installations and, over time, several users. Their tabs must not hear each other.
+  function channelFor(c) {
+    return (typeof c.channel === 'string' && c.channel ? c.channel : 'pip:bus')
+      + ':' + (typeof c.asset_base === 'string' ? c.asset_base : '') + ':' + Number(c.user_id || c.userId || 0);
+  }
+
   function normalizeConfig(rawConfig) {
     var c = isObject(rawConfig) ? rawConfig : {};
     var ep = isObject(c.endpoints) ? c.endpoints : {};
@@ -130,7 +138,7 @@
       characterUrl: c.character_url || c.characterUrl || (assetBase + 'characters/' + encodeURIComponent(charId) + '.json'),
       characterData: isObject(c.character_data) ? c.character_data : null,
       assetBase: assetBase,
-      channel: typeof c.channel === 'string' && c.channel ? c.channel : 'pip:bus',
+      channel: channelFor(c),
       pollIntervalMs: typeof c.poll_interval_ms === 'number' && c.poll_interval_ms >= 3000 ? c.poll_interval_ms : POLL_ACTIVE_MS,
       initialState: isObject(c.initial_state || c.initialState) ? (c.initial_state || c.initialState) : null,
       bosunInboxUrl: typeof c.bosun_inbox_url === 'string' ? c.bosun_inbox_url : '',
@@ -197,6 +205,45 @@
       drone: 'dock',
       changed: false
     };
+  }
+
+  /** Speech parts as nodes: text stays text, and the card's title links to that card. No markup is parsed. */
+  function speechNodes(doc, parts, mention, outside) {
+    function linkFor(text, target) {
+      var url = target && target.url;
+      if (typeof url !== 'string' || !/^(?:\?|\/(?![\/\\]))/.test(url) || /[\x00-\x1f]/.test(url)) {
+        return doc.createTextNode(text);
+      }
+      var link = doc.createElement('a');
+      link.setAttribute('class', 'pip-mention');
+      link.setAttribute('href', url);
+      if (outside) {
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener');
+      }
+      link.append(text);
+      return link;
+    }
+    var nodes = parts.map(function (part) {
+      return part.slot === 'title' ? linkFor(part.text, mention) : doc.createTextNode(part.text);
+    });
+    if (mention && mention.project && parts.some(function (part) { return part.slot === 'title'; })) {
+      nodes.unshift(linkFor(mention.project.label, mention.project), doc.createTextNode(' · '));
+    }
+    return nodes;
+  }
+
+  /** Buttons that do something: care and snooze always, the rest only with a page to open. */
+  function usableCtas(ctas, targets, bosunInboxUrl) {
+    return ctas.filter(function (key) {
+      if (['snooze', 'dismiss', 'feed', 'praise'].indexOf(key) >= 0) {
+        return true;
+      }
+      if (key === 'review_finding' || key === 'open_bosun_inbox') {
+        return Boolean(targets[key] || targets.bosun_inbox || bosunInboxUrl);
+      }
+      return typeof targets[key] === 'string' && targets[key] !== '';
+    });
   }
 
   function isSafeCopy(payload, facts) {
@@ -274,6 +321,28 @@
     ctx.fillStyle = PAPER_COLOR;
     ctx.fillRect(5, 8, 2, 2);
     ctx.fillRect(9, 8, 2, 2);
+  }
+
+  function roomOf(payload) {
+    return isObject(payload) && isObject(payload.ui_context) ? payload.ui_context.room : null;
+  }
+
+  // Somebody new on this board's site. Moving to another board, or a first count, is not an arrival.
+  function visitorsRose(before, after) {
+    return isObject(before) && isObject(after) && before.project_id === after.project_id
+      && typeof before.visitors === 'number' && after.visitors > before.visitors;
+  }
+
+  // Clocks to cues, in ticks. A popout never sees you type, so it cannot tell that you left.
+  function roomCues(s) {
+    var since = function (at) { return typeof at === 'number' ? s.tick - at : null; };
+    return {
+      idle: s.view === 'paper' && s.now - s.lastInputAt >= IDLE_MS,
+      arrived: since(s.arrivedTick),
+      back: since(s.backTick),
+      glassAge: typeof s.glassFrom === 'number' ? Math.floor((s.now - s.glassFrom) / FRAME_DEFAULT_MS) : null,
+      glassLeft: typeof s.glassUntil === 'number' ? Math.max(0, Math.ceil((s.glassUntil - s.now) / FRAME_DEFAULT_MS)) : null
+    };
   }
 
   function renderHabitatFallback(canvas, character, facts, decision, frameIndex) {
@@ -407,6 +476,14 @@
     this.lastFrameAt = 0;
     this.rafId = null;
 
+    // What Pip notices about you. It stays in this tab: cues only pick a pose.
+    this.tick = this.frameIndex;
+    this.arrivedTick = null;
+    this.backTick = null;
+    this.glassFrom = null;
+    this.gaze = null;
+    this.pointer = null;
+
     this.character = config.characterData || null;
     this.payload = config.initialState || null;
     this.facts = extractFacts(this.payload);
@@ -438,6 +515,9 @@
     this.bus = null;
     this.isLeader = false;
     this.leaderRelease = null;
+    this.leaderKey = LEADER_STORAGE_KEY + ':' + config.channel;
+    this.requestSeq = 0;
+    this.appliedSeq = 0;
     this.pollTimer = null;
     this.lagTimer = null;
     this.noticeTimer = null;
@@ -526,7 +606,9 @@
       'class': 'pip-habitat-canvas',
       'width': '240',
       'height': '120',
-      'aria-label': 'Pip habitat'
+      'role': 'button',
+      'tabindex': '0',
+      'aria-label': 'Pat Pip'
     });
     stageWrap.append(canvas);
 
@@ -642,6 +724,12 @@
     this.on(btnVideoPip, 'click', function () { self.openVideoPip(); });
     this.on(btnPat, 'click', function () { self.interact('pat'); });
     this.on(canvas, 'click', function () { self.interact('pat'); });
+    this.on(canvas, 'keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) self.interact('pat');
+      }
+    });
     this.on(pill, 'click', function () { self.setView('paper'); });
     this.on(detachedReturn, 'click', function () { self.closeAllPipAndRestore(); });
     this.on(bosunBtn, 'click', function () { self.handleBosunClick(); });
@@ -751,6 +839,9 @@
   PipOverlayController.prototype.initTelemetry = function () {
     var self = this;
     var markInput = function () {
+      if (Date.now() - self.lastInputAt >= IDLE_MS) {
+        self.backTick = self.tick;
+      }
       self.lastInputAt = Date.now();
       self.localInteracted = true;
       self.inputEventsWindow += 1;
@@ -759,6 +850,11 @@
     this.on(this.doc, 'pointerdown', markInput, { passive: true });
     this.on(this.doc, 'keydown', markInput, { passive: true });
     this.on(this.doc, 'wheel', markInput, { passive: true });
+    this.on(this.doc, 'pointermove', function (ev) {
+      if (self.glassTimer) {
+        self.pointer = { x: ev.clientX, y: ev.clientY };
+      }
+    }, { passive: true });
 
     // Gentle event-loop lag sampler (no permissions required).
     var expected = Date.now() + 2000;
@@ -796,6 +892,7 @@
         var mq = root.matchMedia('(prefers-reduced-motion: reduce)');
         this.on(mq, 'change', function (ev) {
           self.reducedMotion = Boolean(ev.matches);
+          self.startAnimationLoop();
         });
       } catch (_err) {}
     }
@@ -839,10 +936,17 @@
       }
     }
 
+    try {
+      // Pip 0.1.0 could leave a whole snapshot here.
+      if (root.localStorage) {
+        root.localStorage.removeItem('pip:bus:msg');
+      }
+    } catch (_err) {}
+
     // Fallback cross-tab notifications via storage events when BroadcastChannel is absent.
     if (!this.bus) {
       this.on(root, 'storage', function (ev) {
-        if (ev.key === 'pip:bus:msg' && ev.newValue) {
+        if (ev.key === self.config.channel + ':msg' && ev.newValue) {
           self.handleBusMessage(safeJsonParse(ev.newValue, null));
         }
       });
@@ -864,7 +968,7 @@
     }
     try {
       if (root.localStorage) {
-        root.localStorage.setItem('pip:bus:msg', JSON.stringify(msg));
+        root.localStorage.setItem(this.config.channel + ':msg', JSON.stringify(msg));
       }
     } catch (_err) {}
   };
@@ -875,7 +979,7 @@
 
     if (nav.locks && typeof nav.locks.request === 'function') {
       try {
-        nav.locks.request('pip:leader', { mode: 'exclusive' }, function () {
+        nav.locks.request('pip:leader:' + this.config.channel, { mode: 'exclusive' }, function () {
           if (self.destroyed) {
             return;
           }
@@ -899,9 +1003,9 @@
     var now = Date.now();
     try {
       if (root.localStorage) {
-        var cur = safeJsonParse(root.localStorage.getItem(LEADER_STORAGE_KEY), null);
+        var cur = safeJsonParse(root.localStorage.getItem(this.leaderKey), null);
         if (!cur || cur.id === this.tabId || (now - (cur.at || 0)) > LEADER_TTL_MS) {
-          root.localStorage.setItem(LEADER_STORAGE_KEY, JSON.stringify({ id: this.tabId, at: now }));
+          root.localStorage.setItem(this.leaderKey, JSON.stringify({ id: this.tabId, at: now }));
           this.isLeader = true;
         } else {
           this.isLeader = false;
@@ -916,7 +1020,7 @@
   };
 
   PipOverlayController.prototype.handleBusMessage = function (msg) {
-    if (!isObject(msg) || msg.senderId === this.tabId) {
+    if (this.loggedOut || !isObject(msg) || msg.senderId === this.tabId) {
       return;
     }
     if (msg.type === 'logout') {
@@ -932,16 +1036,11 @@
       return;
     }
     if (msg.type === 'state_revision') {
-      // TREE-SPEC: never pass veiled sensitive text across tabs; if revision advanced,
-      // adopt safe global snapshot or refetch own scoped view.
+      // TREE-SPEC: no state travels between tabs, only the fact that it changed. Each tab asks the server for its
+      // own scoped view, and a tab nobody looks at waits until it is visible again.
       var incomingRev = typeof msg.revision === 'number' ? msg.revision : 0;
-      if (incomingRev > this.revision + 1) {
-        this.fetchState('gap');
-        return;
-      }
-      if (msg.safe_copy === false && isObject(msg.payload) && (this.config.isPopout || this.config.projectId === msg.projectId)) {
-        this.applyServerPayload(msg.payload, false);
-      } else if (incomingRev >= this.revision) {
+      var watched = this.doc.visibilityState === 'visible' || this.view === 'document_pip' || this.view === 'video_pip';
+      if (incomingRev >= this.revision && watched) {
         this.fetchState('sync');
       }
       return;
@@ -966,12 +1065,19 @@
 
   PipOverlayController.prototype.handleLogout = function () {
     this.loggedOut = true;
+    this.config.initialState = null;
+    this.rootEl.removeAttribute('data-pip-config');
+    this.payload = null;
+    this.facts = extractFacts(null);
+    this.decision = extractDecision(null);
+    this.safeCopy = true;
     this.stopPolling();
     this.teardownGhost();
     this.teardownVideoPip();
     if (this.docPipWin && !this.docPipWin.closed) {
       try { this.docPipWin.close(); } catch (_err) {}
     }
+    this.renderState();
     if (this.ui.speech) {
       this.ui.speech.textContent = '';
     }
@@ -979,6 +1085,8 @@
       this.ui.ctaBar.replaceChildren();
     }
     this.rootEl.setAttribute('hidden', '');
+    // Harbor's header badge sits outside Pip's own element and shows the mood, streak and Bosun alert.
+    this.doc.querySelectorAll('.pip-header-status').forEach(function (badge) { badge.remove(); });
   };
 
   PipOverlayController.prototype.bindGlobalEvents = function () {
@@ -988,6 +1096,11 @@
     this.on(root, 'focus', function () {
       if (!self.loggedOut) {
         self.fetchState('focus');
+      }
+    });
+    this.on(root, 'pageshow', function (ev) {
+      if (ev.persisted) {
+        self.fetchState('pageshow');
       }
     });
     this.on(this.doc, 'visibilitychange', function () {
@@ -1152,6 +1265,7 @@
       return Promise.resolve(null);
     }
     var url = this.buildStateUrl();
+    var seq = ++this.requestSeq;
     return root.fetch(url, {
       method: 'GET',
       credentials: 'same-origin',
@@ -1168,8 +1282,8 @@
       return res.json();
     }).then(function (data) {
       if (isObject(data)) {
-        var shouldBroadcast = ['sync', 'gap', 'invalidate'].indexOf(_reason) < 0;
-        self.applyServerPayload(data, shouldBroadcast);
+        var shouldBroadcast = ['sync', 'invalidate'].indexOf(_reason) < 0;
+        self.applyAnswer(seq, data, shouldBroadcast);
       }
       self.schedulePoll();
       return data;
@@ -1202,7 +1316,7 @@
       if (self.isLeader) {
         try {
           if (root.localStorage) {
-            root.localStorage.setItem(LEADER_STORAGE_KEY, JSON.stringify({ id: self.tabId, at: Date.now() }));
+            root.localStorage.setItem(self.leaderKey, JSON.stringify({ id: self.tabId, at: Date.now() }));
           }
         } catch (_err) {}
         self.fetchState('poll');
@@ -1212,17 +1326,31 @@
     }, delay);
   };
 
+  /** Use an answer unless a later request was answered first: an old one may predate Veil. */
+  PipOverlayController.prototype.applyAnswer = function (seq, data, shouldBroadcast) {
+    if (seq < this.appliedSeq) {
+      return false;
+    }
+    this.appliedSeq = seq;
+    this.applyServerPayload(data, shouldBroadcast);
+    return true;
+  };
+
   PipOverlayController.prototype.applyServerPayload = function (data, shouldBroadcast) {
-    if (!isObject(data)) {
+    if (this.loggedOut || !isObject(data)) {
       return;
     }
     if (typeof data.csrf_token === 'string' && data.csrf_token) {
       this.config.csrfToken = data.csrf_token;
     }
+    var before = roomOf(this.payload);
     this.payload = data;
     this.facts = extractFacts(data);
     this.decision = extractDecision(data);
     this.safeCopy = isSafeCopy(data, this.facts);
+    if (!this.safeCopy && visitorsRose(before, roomOf(data))) {
+      this.arrivedTick = this.tick;
+    }
     if (isObject(data.settings)) {
       if (typeof data.settings.hidden === 'boolean' && this.rootEl && !this.config.isPopout) {
         this.config.hidden = data.settings.hidden;
@@ -1259,10 +1387,7 @@
     if (shouldBroadcast) {
       this.broadcast({
         type: 'state_revision',
-        revision: this.revision,
-        projectId: this.config.projectId,
-        safe_copy: this.safeCopy,
-        payload: this.safeCopy ? null : data
+        revision: this.revision
       });
     }
   };
@@ -1341,13 +1466,15 @@
 
     // Speech bubble via PipCopy (Veil-safe guaranteed).
     var copyVars = {};
+    var mention = !safeCopy && isObject(this.payload && this.payload.mention) ? this.payload.mention : null;
     if (!safeCopy) {
       if (isObject(this.payload && this.payload.copy_vars)) {
         copyVars = Object.assign({}, this.payload.copy_vars);
       }
-      var uiCtx = isObject(this.payload && this.payload.ui_context) ? this.payload.ui_context : null;
-      if (uiCtx && isObject(uiCtx.stale_target) && typeof uiCtx.stale_target.title === 'string' && !copyVars.title) {
-        copyVars.title = uiCtx.stale_target.title;
+      // The server pairs each line with the card it names, so title, days and link are always the same task.
+      if (mention) {
+        copyVars.title = mention.label;
+        copyVars.days = mention.days;
       }
       if (!copyVars.days && typeof facts['board.current.oldest_wip_days'] === 'number') {
         copyVars.days = Math.round(facts['board.current.oldest_wip_days']);
@@ -1358,19 +1485,26 @@
         copyVars.count = facts['cadence.due_checkins'];
       }
     }
-    var speechText = 'Pip is here.';
-    if (root.PipCopy && typeof root.PipCopy.renderCopy === 'function') {
-      speechText = root.PipCopy.renderCopy(decision.template_key || 'pet.idle_groom', safeCopy, copyVars);
+    var speech = [{ text: 'Pip is here.' }];
+    if (root.PipCopy && typeof root.PipCopy.renderParts === 'function') {
+      speech = root.PipCopy.renderParts(decision.template_key || 'pet.idle_groom', safeCopy, copyVars);
     } else if (!safeCopy && typeof (this.payload && this.payload.copy) === 'string') {
-      speechText = this.payload.copy;
+      speech = [{ text: this.payload.copy }];
     }
-    ui.speech.textContent = speechText;
+    // Rebuild only on a real change: a poll must not take focus from the link or re-announce the line.
+    var outside = Boolean(this.config.isPopout || this.view === 'document_pip');
+    var speechKey = JSON.stringify([speech, mention, outside]);
+    if (this.speechKey !== speechKey) {
+      this.speechKey = speechKey;
+      ui.speech.replaceChildren.apply(ui.speech, speechNodes(this.doc, speech, mention, outside));
+    }
 
     // CTAs (cleared immediately under Veil or when decision has none).
     ui.ctaBar.replaceChildren();
     if (!safeCopy && Array.isArray(decision.cta) && decision.cta.length > 0) {
       var self = this;
-      for (var i = 0; i < decision.cta.length; i++) {
+      var ctas = usableCtas(decision.cta, isObject(this.payload && this.payload.targets) ? this.payload.targets : {}, this.config.bosunInboxUrl);
+      for (var i = 0; i < ctas.length; i++) {
         (function (ctaKey) {
           var label = (root.PipCopy && root.PipCopy.CTAS && root.PipCopy.CTAS[ctaKey]) || ctaKey;
           var btn = el(self.doc, 'button', {
@@ -1382,7 +1516,7 @@
             self.handleCta(ctaKey);
           });
           ui.ctaBar.append(btn);
-        }(decision.cta[i]));
+        }(ctas[i]));
       }
     }
 
@@ -1426,10 +1560,6 @@
     }
     if (typeof targets[ctaKey] === 'string' && targets[ctaKey] && !this.safeCopy) {
       root.location.assign(targets[ctaKey]);
-      return;
-    }
-    if (this.config.endpoints.studio) {
-      root.location.assign(this.config.endpoints.studio);
     }
   };
 
@@ -1447,7 +1577,7 @@
 
   PipOverlayController.prototype.postJson = function (url, payload) {
     var self = this;
-    if (typeof root.fetch !== 'function') {
+    if (this.loggedOut || typeof root.fetch !== 'function') {
       return Promise.resolve(null);
     }
     var body = Object.assign({ csrf_token: this.config.csrfToken }, payload || {});
@@ -1482,6 +1612,20 @@
 
   PipOverlayController.prototype.interact = function (action, extra) {
     var self = this;
+    if (action === 'pat' && !this.safeCopy) {
+      if (this.glassTimer) root.clearTimeout(this.glassTimer);
+      // Another pat while Pip is already there only lets them stay longer.
+      if (!this.glassTimer) {
+        this.glassFrom = Date.now();
+        this.gaze = this.pointer = null;
+      }
+      this.glassUntil = Date.now() + GLASS_MS;
+      this.glassTimer = root.setTimeout(function () {
+        self.glassTimer = null;
+        self.drawCurrentFrames();
+      }, GLASS_MS);
+      this.drawCurrentFrames();
+    }
     var mappedAction = action === 'view' ? 'set_view' : (action === 'character' ? 'set_character' : action);
     var fields = { action: mappedAction };
     if (isObject(extra)) {
@@ -1499,11 +1643,11 @@
       fields.project_id = this.config.projectId;
     }
 
+    var seq = ++this.requestSeq;
     return this.postJson(this.config.endpoints.interact, fields)
       .then(function (data) {
-        if (isObject(data) && (isObject(data.decision) || isObject(data.facts) || isObject(data.state))) {
-          self.applyServerPayload(data, true);
-        } else {
+        var hasState = isObject(data) && (isObject(data.decision) || isObject(data.facts) || isObject(data.state));
+        if (!hasState || !self.applyAnswer(seq, data, true)) {
           self.broadcast({ type: 'invalidate', force: true, revision: self.revision + 1 });
           self.fetchState('interact');
         }
@@ -1528,11 +1672,10 @@
       || uiCtx.bosun_finding_id
       || (isObject(uiCtx.bosun_finding) ? uiCtx.bosun_finding.id : null);
     var payload = resolvedId ? { finding_id: Number(resolvedId) } : {};
+    var seq = ++this.requestSeq;
     return this.postJson(url, payload)
       .then(function (data) {
-        if (isObject(data) && isObject(data.decision)) {
-          self.applyServerPayload(data, true);
-        } else {
+        if (!isObject(data) || !isObject(data.decision) || !self.applyAnswer(seq, data, true)) {
           self.broadcast({ type: 'invalidate', force: true, revision: self.revision + 1 });
           self.fetchState('bosun');
         }
@@ -2022,16 +2165,25 @@
 
   PipOverlayController.prototype.startAnimationLoop = function () {
     var self = this;
+    if (this.rafId && typeof root.cancelAnimationFrame === 'function') {
+      root.cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = null;
+    if (this.reducedMotion) {
+      // One still frame. State changes redraw it, so no clock has to run.
+      this.drawCurrentFrames();
+      return;
+    }
     var step = function (ts) {
-      if (self.destroyed) {
+      if (self.destroyed || self.reducedMotion) {
         return;
       }
       var interval = (self.character && typeof self.character.frame_ms === 'number') ? self.character.frame_ms : FRAME_DEFAULT_MS;
-      if (self.reducedMotion) {
-        self.frameIndex = 0;
-      } else if (!self.lastFrameAt || (ts - self.lastFrameAt) >= interval) {
+      if (!self.lastFrameAt || (ts - self.lastFrameAt) >= interval) {
         self.lastFrameAt = ts;
         self.frameIndex = (self.frameIndex + 1) % 256;
+        self.tick += 1;
+        self.followPointer();
         self.drawCurrentFrames();
       }
       if (typeof root.requestAnimationFrame === 'function') {
@@ -2043,6 +2195,21 @@
     }
   };
 
+  // Eyes ease toward the pointer, a part of the way each tick.
+  PipOverlayController.prototype.followPointer = function () {
+    var canvas = this.ui.canvas;
+    if (!this.glassTimer || !this.pointer || !canvas || canvas.ownerDocument !== this.doc) {
+      return;
+    }
+    var box = canvas.getBoundingClientRect();
+    var aim = {
+      x: clamp((this.pointer.x - box.left - box.width / 2) / Math.max(1, box.width), -1, 1),
+      y: clamp((this.pointer.y - box.top - box.height * 0.4) / Math.max(1, box.height), -1, 1)
+    };
+    var from = this.gaze || { x: 0, y: 0 };
+    this.gaze = { x: from.x + (aim.x - from.x) * 0.4, y: from.y + (aim.y - from.y) * 0.4 };
+  };
+
   PipOverlayController.prototype.drawCurrentFrames = function () {
     var fIdx = this.reducedMotion ? 0 : this.frameIndex;
     var renderer = root.PipRenderer;
@@ -2051,14 +2218,44 @@
     if (this.ui.canvas && (this.view === 'paper' || this.view === 'popout' || this.view === 'document_pip' || this.view === 'video_pip')) {
       if (renderer && typeof renderer.renderHabitat === 'function') {
         try {
-          renderer.renderHabitat(this.ui.canvas, {
+          var cues = roomCues({
+            tick: this.tick, now: Date.now(), lastInputAt: this.lastInputAt, view: this.view,
+            arrivedTick: this.arrivedTick, backTick: this.backTick,
+            glassFrom: this.glassTimer ? this.glassFrom : null, glassUntil: this.glassTimer ? this.glassUntil : null
+          });
+          var rendered = renderer.renderHabitat(this.ui.canvas, {
+            tick: this.tick,
+            minute: new Date().getMinutes(),
+            idle: cues.idle,
+            arrived: cues.arrived,
+            back: cues.back,
+            glassAge: cues.glassAge,
+            glassLeft: cues.glassLeft,
+            gaze: this.gaze,
             character: this.character,
             facts: this.facts,
             decision: this.decision,
             frame: fIdx,
             safeCopy: this.safeCopy,
+            room: !this.safeCopy && this.payload && this.payload.ui_context && this.payload.ui_context.room,
+            atGlass: Boolean(this.glassTimer),
             reducedMotion: this.reducedMotion
           });
+          var room = rendered.model.room;
+          var label = 'Pat Pip';
+          if (room && room.curtain) label += '. Curtains closed.';
+          else if (room) {
+            label += room.atGlass ? '. Paws against the glass.' : '. ' + room.identity.furniture + ', ' + room.load + ' room.';
+            label += ' ' + (room.night ? 'Night' : 'Day') + (room.weather === 'local' ? '.' : ', ' + room.weather + '.');
+            if (room.visitors != null) label += ' Active visitors here: ' + room.visitors + '.';
+            if (room.away != null) label += ' Active visitors elsewhere: ' + room.away + '.';
+            if (room.status) label += ' Site status: ' + room.status + '.';
+            if (room.awayDown) label += ' A site on another board is down.';
+          }
+          if (this.ui.canvas.getAttribute('aria-label') !== label) {
+            this.ui.canvas.setAttribute('aria-label', label);
+            this.ui.canvas.title = label;
+          }
         } catch (_err) {
           renderHabitatFallback(this.ui.canvas, this.character, this.facts, this.decision, fIdx);
         }
@@ -2134,6 +2331,7 @@
 
   PipOverlayController.prototype.destroy = function () {
     this.destroyed = true;
+    if (this.glassTimer) root.clearTimeout(this.glassTimer);
     this.stopPolling();
     if (this.rafId && typeof root.cancelAnimationFrame === 'function') {
       root.cancelAnimationFrame(this.rafId);
@@ -2213,7 +2411,12 @@
     mount: mount,
     getInstance: function () { return activeInstance; },
     normalizeConfig: normalizeConfig,
+    Controller: PipOverlayController,
     isSafeCopy: isSafeCopy,
+    speechNodes: speechNodes,
+    usableCtas: usableCtas,
+    roomCues: roomCues,
+    visitorsRose: visitorsRose,
     miniIconStateFor: miniIconStateFor
   };
 }));

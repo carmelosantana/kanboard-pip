@@ -35,6 +35,8 @@ final class Plugin extends Base
     private const LAYOUT_SCRIPTS = [
         'pip-engine.js',
         'pip-copy.js',
+        'pip-room.js',
+        'pip-glass.js',
         'pip-renderer.js',
         'pip-ghost.js',
         'pip-overlay.js',
@@ -247,7 +249,7 @@ final class Plugin extends Base
 
     public function getPluginVersion(): string
     {
-        return '0.1.0';
+        return '0.2.0';
     }
 
     public function getPluginAuthor(): string
