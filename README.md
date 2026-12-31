@@ -18,7 +18,8 @@ Kanboard can prove, and it never dies.
 | Document Picture-in-Picture | The same, in a browser document PiP window. Falls back to Paper when the browser refuses. |
 | Video Picture-in-Picture | Redacted pixels only: no text, links or task data leaves the page. |
 
-One server revision serves every view and tab. A hidden tab never wins over a visible one.
+One server revision serves every view and tab. A hidden tab never wins over a visible one, and asks the
+server for nothing until someone looks at it again. A floating window counts as being looked at.
 
 ## The window seat
 

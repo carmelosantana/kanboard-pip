@@ -249,7 +249,7 @@ final class Plugin extends Base
 
     public function getPluginVersion(): string
     {
-        return '0.2.0';
+        return '0.2.1';
     }
 
     public function getPluginAuthor(): string

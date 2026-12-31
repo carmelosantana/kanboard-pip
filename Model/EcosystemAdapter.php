@@ -119,7 +119,7 @@ class EcosystemAdapter extends Base
             if ($pm === null && class_exists('Kanboard\\Plugin\\Presence\\Model\\PresenceModel', false)) $pm = new \Kanboard\Plugin\Presence\Model\PresenceModel($this->container);
             if (is_object($pm) && method_exists($pm, 'lineup') && $projectIds !== []) {
                 $seen = []; $online = 0;
-                foreach ($projectIds as $pid) {
+                foreach ($this->projectsCoveringMembers($projectIds) as $pid) {
                     foreach ((array) $pm->lineup((int) $pid, $userId, $now) as $m) {
                         if (!is_array($m) || isset($seen[(int)($m['user_id'] ?? 0)])) continue;
                         $seen[(int)($m['user_id'] ?? 0)] = true;
@@ -172,13 +172,7 @@ class EcosystemAdapter extends Base
         $dm = $this->svc('dependencyModel');
         try {
             if ($dm !== null && is_object($dm) && method_exists($dm, 'getProjectBlockedMap')) {
-                $ids = [];
-                foreach ($projectIds as $pid) {
-                    foreach ((array) $dm->getProjectBlockedMap((int) $pid) as $tid => $info) {
-                        if (is_array($info) && (int)($info['open_blockers'] ?? 0) > 0) $ids[] = (int) $tid;
-                    }
-                }
-                $ids = array_values(array_unique($ids));
+                $ids = $this->blockedTaskIds($projectIds);
                 return ['blocked_count' => count($ids), 'blocker_chains' => count($ids), 'blocked_task_ids' => $ids];
             }
         } catch (\Throwable) { return $none; }
@@ -186,6 +180,53 @@ class EcosystemAdapter extends Base
         $links = $this->svc('pipBlockedTaskIds');
         if (is_array($links)) { $ids = array_values(array_map('intval', $links)); return ['blocked_count' => count($ids), 'blocker_chains' => count($ids), 'blocked_task_ids' => $ids]; }
         return $none;
+    }
+
+    /**
+     * The same cards DependencyPlugin's map of each board calls blocked, in one question instead of several per board:
+     * any card with an "is blocked by" link to a card that is still open.
+     * @return int[]
+     */
+    private function blockedTaskIds(array $projectIds): array {
+        $blockedBy = $this->linkModel->getByLabel('is blocked by');
+        // DependencyPlugin reads both labels and an admin can rename either. Without them it finds nothing.
+        if (empty($blockedBy) || empty($this->linkModel->getByLabel('blocks'))) return [];
+        $marks = implode(', ', array_fill(0, count($projectIds), '?'));
+        $rows = $this->db->getConnection()->prepare(
+            'SELECT DISTINCT l.task_id FROM task_has_links l JOIN tasks t ON t.id = l.task_id JOIN tasks o ON o.id = l.opposite_task_id'
+            . " WHERE l.link_id = ? AND t.project_id IN ($marks) AND o.is_active = ?"
+        );
+        $rows->execute([(int) $blockedBy['id'], ...array_values($projectIds), 1]);
+        return array_map('intval', $rows->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * As few of the boards as hold every active member between them. Presence answers for one board at a time, and the
+     * same people are on most of them.
+     * @return int[]
+     */
+    private function projectsCoveringMembers(array $projectIds): array {
+        $active = array_flip($this->db->table('users')->eq('is_active', 1)->findAllByColumn('id'));
+        $members = [];
+        foreach ([
+            $this->db->table('project_has_users')->columns('project_id', 'user_id')->in('project_id', $projectIds)->findAll(),
+            $this->db->table('project_has_groups')->columns('project_has_groups.project_id', 'group_has_users.user_id')
+                ->join('group_has_users', 'group_id', 'group_id')->in('project_has_groups.project_id', $projectIds)->findAll(),
+        ] as $rows) {
+            foreach ($rows as $row) {
+                // An empty group joins to nobody.
+                if (isset($active[$row['user_id'] ?? 0])) $members[(int) $row['project_id']][(int) $row['user_id']] = true;
+            }
+        }
+        $chosen = [];
+        while ($members !== []) {
+            uasort($members, static fn (array $a, array $b): int => count($b) <=> count($a));
+            $pid = array_key_first($members);
+            $chosen[] = $pid;
+            $seen = $members[$pid];
+            $members = array_filter(array_map(static fn (array $ids): array => array_diff_key($ids, $seen), $members));
+        }
+        return $chosen;
     }
 
     public function timeBlockFocus(int $userId, int $now): bool {

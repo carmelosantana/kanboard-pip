@@ -48,7 +48,7 @@ namespace Kanboard\Plugin\Pip\Test {
     final class TestBuilder extends SnapshotBuilder {
         public array $tasks = [];
         public array $profile = [];
-        protected function fetchTasks(array $projectIds): array {
+        protected function fetchTasks(array $projectIds, int $now): array {
             return array_values(array_filter($this->tasks, fn($t) => in_array((int)$t['project_id'], $projectIds, true)));
         }
         protected function loadProfile(int $userId): array { return $this->profile; }

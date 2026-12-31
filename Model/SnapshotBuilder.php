@@ -13,13 +13,20 @@ class SnapshotBuilder extends Base
         $this->adapter = $adapter ?? new EcosystemAdapter($container);
     }
 
-    protected function fetchTasks(array $projectIds): array {
+    /** What aggregate() and staleTarget() read of a card. Descriptions are the bulk of a board and stay out. */
+    private const TASK_COLUMNS = ['id', 'project_id', 'title', 'is_active', 'date_due', 'priority', 'date_started', 'owner_id', 'date_moved', 'date_creation', 'column_id', 'date_completed'];
+
+    /** Open cards, and those made or finished in the last week: closed cards count for nothing else. */
+    protected function fetchTasks(array $projectIds, int $now): array {
         if ($projectIds === []) return [];
         try {
             if (isset($this->container['pipTasks']) && is_array($this->container['pipTasks'])) {
                 return array_values(array_filter($this->container['pipTasks'], fn($t) => is_array($t) && in_array((int)($t['project_id'] ?? 0), $projectIds, true)));
             }
-            $rows = $this->db->table('tasks')->in('project_id', $projectIds)->findAll();
+            $since = $now - 7 * 86400;
+            $rows = $this->db->table('tasks')->columns(...self::TASK_COLUMNS)->in('project_id', $projectIds)
+                ->beginOr()->eq('is_active', 1)->gte('date_completed', $since)->gte('date_creation', $since)->closeOr()
+                ->findAll();
             return is_array($rows) ? $rows : [];
         } catch (\Throwable) { return []; }
     }
@@ -76,7 +83,7 @@ class SnapshotBuilder extends Base
             $accessible = array_values(array_diff($accessible, $veil['hidden_project_ids']));
         }
         $deps = $veilUnknown ? ['blocked_count' => null, 'blocker_chains' => null, 'blocked_task_ids' => []] : $this->adapter->dependencies($accessible);
-        $tasks = $veilUnknown ? [] : $this->fetchTasks($accessible);
+        $tasks = $veilUnknown ? [] : $this->fetchTasks($accessible, $now);
         $currentOk = $currentProjectId !== null && in_array($currentProjectId, $accessible, true);
         $global = $this->aggregate($tasks, $now, $deps['blocked_task_ids'] ?? []);
         $currentTasks = $currentOk ? array_values(array_filter($tasks, fn($t) => (int)$t['project_id'] === $currentProjectId)) : [];

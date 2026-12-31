@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 — unreleased
+
+### Changed
+
+- A tab nobody is looking at no longer asks the server for Pip's state. It used to ask every 15 seconds. It catches up when you return, and a floating window keeps moving.
+- Pip reads each state with far fewer database queries: one for blocked cards on all boards, a few boards instead of all of them for who is online, and only the cards it counts. The numbers stay the same.
+
 ## 0.2.0 — 2026-12-26
 
 ### Added

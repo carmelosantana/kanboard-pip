@@ -1,7 +1,7 @@
 {
     "name": "Pip",
     "description": "A monochromatic 1-bit virtual pet fueled by verified Kanboard work, with a declarative decision engine, Ghost card-walking, Picture-in-Picture display, and LanParty support.",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "author": "Carmelo Santana",
     "license": "MIT",
     "homepage": "https://github.com/carmelosantana/kanboard-pip",

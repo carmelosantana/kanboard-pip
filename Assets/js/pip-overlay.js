@@ -23,7 +23,6 @@
   var PAPER_COLOR = '#ECE6D8';
   var INK_COLOR = '#1B1A17';
   var POLL_ACTIVE_MS = 15000;
-  var POLL_IDLE_MS = 45000;
   var LEADER_TTL_MS = 20000;
   var FRAME_DEFAULT_MS = 220;
   var IDLE_MS = 300000;
@@ -515,6 +514,7 @@
     this.bus = null;
     this.isLeader = false;
     this.leaderRelease = null;
+    this.leaderBid = 0;
     this.leaderKey = LEADER_STORAGE_KEY + ':' + config.channel;
     this.requestSeq = 0;
     this.appliedSeq = 0;
@@ -973,14 +973,24 @@
     } catch (_err) {}
   };
 
+  /** Whether anyone can see Pip here: a floating window stays in view when its tab does not. */
+  PipOverlayController.prototype.isWatched = function () {
+    return this.doc.visibilityState === 'visible' || this.view === 'document_pip' || this.view === 'video_pip';
+  };
+
   PipOverlayController.prototype.electLeader = function () {
     var self = this;
     var nav = root.navigator || {};
+    if (!this.isWatched() || this.loggedOut || this.destroyed) {
+      return;
+    }
+    var bid = ++this.leaderBid;
 
     if (nav.locks && typeof nav.locks.request === 'function') {
       try {
         nav.locks.request('pip:leader:' + this.config.channel, { mode: 'exclusive' }, function () {
-          if (self.destroyed) {
+          // Hidden since it asked: hand the lead straight on.
+          if (self.destroyed || bid !== self.leaderBid) {
             return;
           }
           self.isLeader = true;
@@ -997,6 +1007,22 @@
       }
     }
     this.electLeaderFallback();
+  };
+
+  /** Gives the lead to a tab that is in view, or to nobody. */
+  PipOverlayController.prototype.resignLeader = function () {
+    this.leaderBid++;
+    this.isLeader = false;
+    if (typeof this.leaderRelease === 'function') {
+      this.leaderRelease();
+      this.leaderRelease = null;
+    }
+    try {
+      var lease = root.localStorage && safeJsonParse(root.localStorage.getItem(this.leaderKey), null);
+      if (lease && lease.id === this.tabId) {
+        root.localStorage.removeItem(this.leaderKey);
+      }
+    } catch (_err) {}
   };
 
   PipOverlayController.prototype.electLeaderFallback = function () {
@@ -1039,8 +1065,7 @@
       // TREE-SPEC: no state travels between tabs, only the fact that it changed. Each tab asks the server for its
       // own scoped view, and a tab nobody looks at waits until it is visible again.
       var incomingRev = typeof msg.revision === 'number' ? msg.revision : 0;
-      var watched = this.doc.visibilityState === 'visible' || this.view === 'document_pip' || this.view === 'video_pip';
-      if (incomingRev >= this.revision && watched) {
+      if (incomingRev >= this.revision && this.isWatched()) {
         this.fetchState('sync');
       }
       return;
@@ -1106,6 +1131,9 @@
     this.on(this.doc, 'visibilitychange', function () {
       if (!self.loggedOut && self.doc.visibilityState === 'visible') {
         self.fetchState('visible');
+        if (!self.isLeader) {
+          self.electLeader();
+        }
       }
       self.schedulePoll();
     });
@@ -1306,11 +1334,13 @@
     if (this.destroyed || this.loggedOut) {
       return;
     }
+    // Nobody is looking, so nothing is asked. Being looked at again fetches at once and restarts this.
+    if (!this.isWatched()) {
+      this.resignLeader();
+      return;
+    }
     // Leader polls actively (and keeps localStorage lease fresher than LEADER_TTL_MS); followers detect leader exit.
-    var visible = this.doc.visibilityState === 'visible';
-    var delay = this.isLeader
-      ? (visible ? this.config.pollIntervalMs : Math.min(POLL_IDLE_MS, Math.max(5000, LEADER_TTL_MS - 5000)))
-      : LEADER_TTL_MS;
+    var delay = this.isLeader ? this.config.pollIntervalMs : LEADER_TTL_MS;
 
     this.pollTimer = root.setTimeout(function () {
       if (self.isLeader) {
